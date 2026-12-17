@@ -183,7 +183,7 @@ header{padding:16px 16px 14px}
   </div>
  </section>
 
- <section class="card">
+ <section class="card" id="boncard">
   <h2>Bonuses so far</h2>
   <div class="bon" id="bon"></div>
   <div class="chips" id="chips"></div>
@@ -222,9 +222,9 @@ header{padding:16px 16px 14px}
  <section class="card">
   <h2>Game</h2>
   <label class="tog"><input type="checkbox" id="variant"> Grey wall variant for everyone at the table</label>
-  <div class="row" style="margin-top:8px"><button class="btn" id="end" type="button">Finish game now</button><button class="btn" id="new" type="button">New game</button></div>
-  <div class="row" style="margin-top:10px"><button class="btn danger" id="resetall" type="button">Reset all scores</button><button class="btn" id="undoreset" type="button" hidden>Undo reset</button></div>
-  <p class="hint" style="margin:6px 0 0">Clears every player’s wall and score at your table and starts a new game for everyone.</p>
+  <div class="row" style="margin-top:8px"><button class="btn" id="end" type="button">End game</button><button class="btn" id="new" type="button">New game</button></div>
+  <div id="resetwrap"><div class="row" style="margin-top:10px"><button class="btn danger" id="resetall" type="button">Reset all scores</button><button class="btn" id="undoreset" type="button" hidden>Undo reset</button></div>
+  <p class="hint" style="margin:6px 0 0">Clears every player’s wall and score at your table and starts a new game for everyone.</p></div>
  </section>
 
  <section class="card">
@@ -384,7 +384,7 @@ function render(){
  $('banner').innerHTML=!S.ended&&rowDone&&!S.pending.length&&!floorN()?`<div class="banner"><span>You completed a row, so this was the last round. Add your end-of-game bonuses once everyone has scored.</span><button class="btn main" id="fin2" type="button">Finish game: +${b.pts} bonus</button></div>`:'';
  $('bon').innerHTML=`<div><b>${b.rows}</b><span>rows ×2</span></div><div><b>${b.cols}</b><span>columns ×7</span></div><div><b>${b.colours}</b><span>colours ×10</span></div>`;
  $('chips').innerHTML=COLS.map(k=>`<span class="chip ${b.cnt[k]===5?'ok':''}"><i class="T-${k}"></i>${b.cnt[k]}/5</span>`).join('')+`<span class="chip" style="padding-left:9px">Bonus +${b.pts}</span>`;
- $('end').textContent=S.ended?'Reopen game':'Finish game now';
+ $('end').textContent=S.ended?'Reopen game':'End game';
  const f=$('fin');
  if(S.ended){
   const e=S.ended;f.hidden=false;
@@ -393,6 +393,7 @@ function render(){
  $('navlink').href='#setup';
  $('back').href=S.table?'#t-'+S.table:'#play';
  $('undoreset').hidden=!(S.prev&&!S.rounds.length);
+ $('boncard').hidden=!!S.ended;$('resetwrap').hidden=!S.table&&$('undoreset').hidden;
  save();share();renderTable();navVis();
 }
 
@@ -448,7 +449,7 @@ $('undo').addEventListener('click',async()=>{
  S.pending=x.tiles.map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;S.score=x.before;
  render();scrollTo({top:0,behavior:'smooth'});
 });
-function finish(){const b=bonus(S.wall);S.ended={base:S.score,rows:b.rows,cols:b.cols,colours:b.colours,total:S.score+b.pts};render()}
+function finish(){const b=bonus(S.wall);S.ended={base:S.score,rows:b.rows,cols:b.cols,colours:b.colours,total:S.score+b.pts};render();toast('Final score: '+S.ended.total)}
 document.addEventListener('click',async e=>{
  if(e.target.id==='fin2'){
   const b=bonus(S.wall);
