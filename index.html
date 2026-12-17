@@ -448,14 +448,17 @@ $('undo').addEventListener('click',async()=>{
  render();scrollTo({top:0,behavior:'smooth'});
 });
 function finish(){const b=bonus(S.wall);S.ended={base:S.score,rows:b.rows,cols:b.cols,colours:b.colours,total:S.score+b.pts};render()}
-document.addEventListener('click',e=>{
- if(e.target.id==='fin2'){finish();scrollTo({top:0,behavior:'smooth'})}
+document.addEventListener('click',async e=>{
+ if(e.target.id==='fin2'){
+  const b=bonus(S.wall);
+  if(!await ask('End the game?',`Has everyone scored the last round? This adds your bonuses (+${b.pts}) and locks your wall. You can reopen it if you need to.`,'End game'))return;
+  finish();scrollTo({top:0,behavior:'smooth'})}
  if(e.target.id==='reopen'){S.ended=null;render()}
 });
 $('end').addEventListener('click',async()=>{
  if(S.ended){S.ended=null;render();return}
  if(S.pending.length||floorN()){toast('Score the current round first');return}
- if(!await ask('Finish the game?','Adds your row, column and colour bonuses to your score.','Finish'))return;
+ if(!await ask('End the game?',`Has everyone scored the last round? This adds your bonuses (+${bonus(S.wall).pts}) and locks your wall. You can reopen it if you need to.`,'End game'))return;
  finish();location.hash=S.table?'t-'+S.table:'play';
 });
 $('new').addEventListener('click',async()=>{
