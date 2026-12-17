@@ -453,11 +453,12 @@ $('variant').addEventListener('change',e=>{S.variant=e.target.checked;S.pending=
 $('name').addEventListener('input',e=>{S.name=e.target.value;save();share();renderTable()});
 
 // ---------- live table (room) ----------
-const BASE='https://claude.ai/artifact/433Nn9XZQ1dcg9AM5HXro8';
+// Inside Claude the QR code opens the Claude page; anywhere else (e.g. GitHub Pages) it opens this page's own address
+const BASE=window.claude?'https://claude.ai/artifact/433Nn9XZQ1dcg9AM5HXro8':location.href.split('#')[0];
 let room=null,R=null,lastP='',peers=[],joining=null;
 const slug=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,24);
 const roomP=(async()=>{try{return await window.claude?.use?.('room')}catch(e){return null}})();
-const NOROOM='The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.';
+const NOROOM=window.claude?'The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.':'This copy has no live leaderboard, so each player keeps their own score here. Compare totals when the game ends.';
 function me(){const b=bonus(S.wall);return {n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended}}
 function share(){
  if(!R)return;const p=me(),j=JSON.stringify(p);if(j===lastP)return;lastP=j;
