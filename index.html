@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azul scorer</title>
+<meta name="claude:search" content="A personal score keeper for the tile-laying board game Azul, for each player to use on their phone. Tap the tiles you move onto your 5×5 wall and the tiles on your floor line, then one button scores the round with adjacency points, floor penalties and end-of-game bonuses; a leaderboard shows the other players at your table. A separate setup page starts a table with a QR code to join, holds the settings and checks the scoring against the rulebook. Styled like a Portuguese azulejo rulebook with parchment panels, navy frames and painted tiles.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Merriweather:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f6e8d6,#0c1d33);--card:light-dark(#fdf6ec,#132c4b);--ink:light-dark(#1d2a3a,#f3eadc);--soft:light-dark(#6a5a4a,#bfb3a2);
+--navy:#14375e;--teal:light-dark(#1f6f96,#7fc6e4);--turq:#3aa7c8;--red:light-dark(#c3302f,#ff8a80);--gold:#e9a21a;
+--board:light-dark(#d9e7ee,#0f2340);--line:light-dark(#e2cdb3,#2a4a70);--pos:light-dark(#22703f,#7ee0a3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Merriweather,Georgia,serif;overflow-x:clip;
+ background-image:radial-gradient(ellipse at 50% 0,light-dark(#fffaf3,#173a63) 0,transparent 70%)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+h2{font:900 20px/1.15 "Cinzel Decorative",Georgia,serif;color:var(--teal);margin:0 0 8px}
+.hint{color:var(--soft);font-size:14px;font-style:italic;margin:0 0 10px}
+
+header{position:relative;padding:14px 16px 16px;background:var(--navy);box-shadow:inset 0 -3px 0 var(--turq);overflow:hidden}
+header::before{content:"";position:absolute;inset:0;background:var(--iW) 0 0/56px 56px;opacity:.3}
+.plaque{position:relative;z-index:1;max-width:460px;margin:0 auto;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 14px;background:#fdf6ec;color:#1d2a3a;
+ border:4px solid var(--navy);border-radius:26px;padding:10px 20px;box-shadow:0 0 0 3px var(--turq),0 0 0 6px var(--gold),0 8px 24px #0006}
+.plaque h1{font:900 30px/1 "Cinzel Decorative",Georgia,serif;margin:0;color:var(--navy)}
+#name{width:100%;font:700 16px Merriweather,serif;background:transparent;border:0;border-bottom:2px dashed #d8c4a6;color:#c3302f;padding:2px 0;border-radius:0}
+#name::placeholder{color:#b89a7a}
+.sc{grid-row:1/3;grid-column:2;text-align:center}
+#total{display:block;font:900 52px/1 "Cinzel Decorative",serif;color:var(--navy)}
+#status{font-size:13px;color:#6a5a4a;font-style:italic;white-space:nowrap}
+.nav{position:relative;z-index:1;display:flex;justify-content:center;margin-top:12px}
+.nav a{color:#fff;font-weight:700;font-size:14px;text-decoration:none;background:#ffffff1f;border:1px solid #ffffff55;border-radius:999px;padding:8px 16px;min-height:40px;display:inline-flex;align-items:center}
+
+main{max-width:620px;margin:0 auto;padding:16px 16px 0;display:grid;gap:16px}
+.card{background:var(--card);border:3px solid var(--navy);border-radius:16px;padding:14px;box-shadow:inset 0 0 0 3px var(--card),inset 0 0 0 4px var(--turq),0 4px 0 light-dark(#e0c9a8,#06121f)}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.head .hint{margin:0;text-align:right}.head h2{white-space:nowrap}
+
+.boardwrap{background:var(--board);border:3px solid var(--navy);border-radius:12px;padding:10px;box-shadow:inset 0 0 0 2px var(--turq)}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 28px;gap:7px;align-items:center}
+.cell{aspect-ratio:1;border-radius:8px;border:0;position:relative;padding:0;background:var(--i) center/cover;box-shadow:0 2px 0 #0003,inset 0 0 0 1px #0002;transition:transform .12s}
+.cell.e{opacity:.38;filter:saturate(.55);box-shadow:inset 0 0 0 1px #0002}
+.v .cell.e{background:light-dark(#eef4f7,#1a3256);opacity:1;filter:none;box-shadow:inset 0 0 0 2px light-dark(#b9ccd8,#2c4c76)}
+.cell.p{outline:4px solid var(--gold);outline-offset:-1px;transform:translateY(-3px);box-shadow:0 5px 0 #0004}
+.pts{position:absolute;right:-5px;top:-7px;background:var(--gold);color:#2b1a00;font:900 13px/1 Merriweather,serif;border:2px solid var(--navy);border-radius:999px;padding:3px 6px}
+.cell:active{transform:scale(.93)}
+.rk,.ck{font:700 12px/1 Merriweather,serif;color:var(--soft);text-align:center}
+.ok{color:var(--pos)!important}
+.T-B{--i:var(--iB)}.T-Y{--i:var(--iY)}.T-R{--i:var(--iR)}.T-K{--i:var(--iK)}.T-W{--i:var(--iW)}
+
+.floor{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;padding:8px 8px 0;background:var(--navy);border-radius:10px 10px 4px 4px;margin-top:12px}
+.fs{display:grid;justify-items:center;gap:3px;background:none;border:0;padding:0;color:#fff}
+.fs span{font:900 12px Merriweather,serif;background:#fdf6ec;color:var(--navy);border-radius:999px;padding:1px 6px;white-space:nowrap}
+.fs b{display:block;width:100%;height:44px;border-radius:50% 50% 3px 3px/35% 35% 3px 3px;background:light-dark(#f3e6d3,#203f66);box-shadow:inset 0 0 0 2px var(--turq)}
+.fs.on b{background:var(--iY) center/cover;box-shadow:inset 0 0 0 2px var(--gold)}
+.fs.m b{background:#fdf6ec;display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--gold)}
+.fs.m b::after{content:"1";font:900 18px "Cinzel Decorative",serif;color:var(--navy)}
+.fs.mk b{display:grid;place-items:center;background:#fdf6ec;font:900 18px "Cinzel Decorative",serif;color:var(--navy)}
+.fs.mk:not(.on) b{opacity:.45}
+.fs.mk span{background:var(--gold);color:#2b1a00}
+.flab{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-top:6px;font-style:italic}
+
+.bar{position:sticky;bottom:0;z-index:5;margin:0 -16px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--navy);color:#fff;display:flex;gap:12px;align-items:center;box-shadow:0 -3px 0 var(--turq),0 -10px 24px #0003}
+.bar .calc{flex:1;line-height:1.2}
+.bar small{display:block;color:#cfe0ff;font-size:13px}
+.bar strong{font:900 22px Merriweather,serif;white-space:nowrap}
+.bar .g{color:#8ff0b5}.bar .n{color:#ffb3ad}
+.btn{min-height:48px;padding:10px 16px;border-radius:12px;border:3px solid var(--navy);background:var(--card);color:var(--ink);font-weight:900}
+.btn.main{background:var(--navy);color:#fff;box-shadow:inset 0 0 0 2px var(--turq)}
+.btn.gold{background:var(--gold);color:#2b1a00;border-color:var(--navy)}
+.bar .btn.gold{min-width:130px;font-size:17px}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.wide{width:100%}
+.link{background:none;border:0;color:var(--teal);font-weight:700;text-decoration:underline;min-height:44px;padding:0 4px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row>.btn{flex:1}
+.banner{background:var(--gold);color:#2b1a00;border:3px solid var(--navy);border-radius:14px;padding:12px;font-weight:700;display:grid;gap:10px}
+
+.bon{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.bon div{border:2px solid var(--line);border-radius:12px;padding:6px 4px}
+.bon b{display:block;font:900 24px "Cinzel Decorative",serif;color:var(--navy)}
+:root:not([data-theme=light]) .bon b{color:light-dark(var(--navy),#fdf6ec)}
+.bon span{font-size:12px;color:var(--soft)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{display:flex;align-items:center;gap:5px;font:700 13px Merriweather,serif;padding:2px 8px 2px 2px;border-radius:999px;border:2px solid var(--line)}
+.chip i{width:22px;height:22px;border-radius:5px;background:var(--i) center/cover}
+.chip.ok{border-color:var(--pos)}
+
+.hist{list-style:none;margin:0;padding:0}
+.hist li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line)}
+.hist li:last-child{border:0}
+.rn{font:900 14px "Cinzel Decorative",serif;background:var(--navy);color:#fff;border-radius:8px;padding:3px 8px}
+.hd{font-size:14px;color:var(--soft)}
+.hs{font:900 18px Merriweather,serif}
+details>summary{cursor:pointer;list-style:none;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:"▾";color:var(--teal);font-size:18px}
+details[open]>summary::after{content:"▴"}
+details>summary h2{margin:0}
+
+.final{background:var(--navy);color:#fff;box-shadow:inset 0 0 0 3px var(--navy),inset 0 0 0 4px var(--gold)}
+.final h2{color:var(--gold)}.final .hint{color:#cfe0ff}
+.big{font:900 56px/1 "Cinzel Decorative",serif;margin:4px 0}
+.sum{display:grid;grid-template-columns:1fr auto;gap:3px 12px;margin:10px 0}
+.sum b{text-align:right}
+.sum .t{font-weight:900;border-top:2px solid #ffffff40;padding-top:6px;margin-top:4px}
+
+.lb{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.lb li{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:8px 10px;border:2px solid var(--line);border-radius:12px;background:light-dark(#fff,#0f2440)}
+.lb li.me{border-color:var(--turq);box-shadow:inset 0 0 0 1px var(--turq)}
+.lb .pl{font:900 18px "Cinzel Decorative",serif;color:var(--teal);text-align:center}
+.lb li.lead .pl{color:#2b1a00;background:var(--gold);border-radius:8px}
+.lb .nm{font-weight:700;overflow-wrap:anywhere}
+.lb .nm small{display:block;font-weight:400;font-size:13px;color:var(--soft)}
+.lb .s{font:900 24px Merriweather,serif}
+.empty{color:var(--soft);font-style:italic;font-size:15px}
+
+.tin{width:100%;min-height:48px;border:3px solid var(--navy);border-radius:12px;padding:8px 12px;background:#fff;color:#1d2a3a;font-size:16px}
+.qr{background:#fff;border:3px solid var(--navy);border-radius:12px;padding:12px;margin:12px auto 6px;width:min(100%,280px);box-shadow:inset 0 0 0 2px var(--turq)}
+.qr svg{display:block;width:100%;height:auto}
+.lnk{font-size:13px;overflow-wrap:anywhere;color:var(--soft);text-align:center;margin:0 0 10px}
+.checks{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px}
+.checks li{font-size:14px;display:grid;grid-template-columns:22px 1fr;gap:6px}
+.checks .y{color:var(--pos);font-weight:900}.checks .n{color:var(--red);font-weight:900}
+.tog{display:flex;align-items:center;gap:10px;min-height:44px}
+.tog input{width:22px;height:22px;accent-color:var(--navy);flex:none}
+ul.rules{padding-left:20px}ul.rules li{font-size:15px;margin-bottom:4px}
+#live{font-size:14px;color:var(--soft);margin:8px 0 0}
+dialog{border:3px solid var(--navy);border-radius:16px;padding:18px;background:var(--card);color:var(--ink);width:min(92vw,380px);box-shadow:inset 0 0 0 3px var(--card),inset 0 0 0 4px var(--turq)}
+dialog::backdrop{background:#0c1d33b0}
+.pick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
+.pick .cell:disabled{opacity:.15}
+.foot{height:8px}
+.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:20;background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}
+.toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+ <div class="plaque">
+  <h1>Azul</h1>
+  <div class="sc"><span id="total">0</span><span id="status">round 1</span></div>
+  <input id="name" placeholder="Tap to add your name" aria-label="Your name" maxlength="20" autocomplete="off">
+ </div>
+ <nav class="nav"><a id="navlink" href="#setup">Table, QR code &amp; settings</a></nav>
+</header>
+
+<!-- ============ PLAYER VIEW ============ -->
+<main id="vplay">
+ <section class="card final" id="fin" hidden></section>
+ <div id="banner"></div>
+
+ <section class="card" id="play">
+  <div class="head"><h2 id="ptitle">Round 1</h2><p class="hint" id="phint">Tap the tiles you moved to your wall</p></div>
+  <div class="boardwrap">
+   <div class="board" id="wall"></div>
+   <div class="floor" id="floor"></div>
+   <div class="flab"><span>Floor line: tap the last filled space</span><span>★ = first player</span></div>
+  </div>
+ </section>
+
+ <section class="card">
+  <h2>Bonuses so far</h2>
+  <div class="bon" id="bon"></div>
+  <div class="chips" id="chips"></div>
+ </section>
+
+ <section class="card">
+  <details id="rdet"><summary><h2>Rounds</h2><span class="hd" id="rcount"></span></summary>
+   <ul class="hist" id="hist"></ul>
+   <button class="link" id="undo" type="button">Undo last round</button>
+  </details>
+ </section>
+
+ <section class="card">
+  <h2>Leaderboard</h2>
+  <ol class="lb" id="lb"></ol>
+  <p class="empty" id="lbmsg"></p>
+ </section>
+ <div class="foot"></div>
+
+ <div class="bar" id="bar">
+  <div class="calc"><small id="bsmall">Round 1</small><strong id="bcalc">0</strong></div>
+  <button class="btn gold" id="go" type="button">Score round</button>
+ </div>
+</main>
+
+<!-- ============ SETUP VIEW ============ -->
+<main id="vsetup" hidden>
+ <section class="card">
+  <h2>The table</h2>
+  <p class="hint">Start a table, then let the others scan the code. They type their name and appear on everyone’s leaderboard.</p>
+  <div class="row"><input class="tin" id="tname" placeholder="Table name, e.g. friday" aria-label="Table name" maxlength="24" autocomplete="off"></div>
+  <div class="row" style="margin-top:10px"><button class="btn main" id="tjoin" type="button">Start or join table</button></div>
+  <div id="qrbox" hidden>
+   <div class="qr" id="qr"></div>
+   <p class="lnk" id="qrl"></p>
+   <div class="row"><button class="btn" id="qrcopy" type="button">Copy link</button></div>
+  </div>
+  <p id="live">Connecting…</p>
+ </section>
+
+ <section class="card">
+  <h2>Game</h2>
+  <label class="tog"><input type="checkbox" id="variant"> Grey wall variant (any space in the row)</label>
+  <div class="row" style="margin-top:8px"><button class="btn" id="end" type="button">Finish game now</button><button class="btn" id="new" type="button">New game</button></div>
+ </section>
+
+ <section class="card">
+  <details id="chk"><summary><h2>Scoring check</h2></summary><ul class="checks" id="checks"></ul></details>
+  <p id="chks" style="margin:0;font-weight:700"></p>
+ </section>
+
+ <section class="card">
+  <details><summary><h2>Scoring rules</h2></summary>
+   <ul class="rules">
+    <li>A tile with no neighbours scores 1.</li>
+    <li>Otherwise score the linked horizontal line (if 2 or more tiles) plus the linked vertical line (if 2 or more), both including the new tile.</li>
+    <li>Floor line: −1, −1, −2, −2, −2, −3, −3. The starting player marker counts as a tile. Your score never drops below 0.</li>
+    <li>The game ends after the round in which someone completes a horizontal row. Then add +2 per row, +7 per column and +10 per colour with all 5 tiles.</li>
+    <li>Ties go to the player with more complete rows.</li>
+   </ul>
+  </details>
+ </section>
+ <a class="btn main wide" id="back" href="#play" style="display:flex;justify-content:center;align-items:center;text-decoration:none;margin-bottom:24px">Back to my score</a>
+</main>
+
+<dialog id="dlg"><h2 id="dt"></h2><p class="hint" id="dm"></p><div id="dx"></div><div class="row"><button class="btn" id="dno" type="button">Cancel</button><button class="btn main" id="dyes" type="button">OK</button></div></dialog>
+<dialog id="wel"><h2 id="welt">Join the table</h2><p class="hint">Type your name so the others can see your score.</p><form id="welf"><input class="tin" id="weln" placeholder="Your name" aria-label="Your name" maxlength="20" autocomplete="off" required><label class="tog" id="welnewl"><input type="checkbox" id="welnew"> Start a new game (clears your wall)</label><div class="row"><button class="btn" id="welno" type="button">Not now</button><button class="btn main" type="submit">Join</button></div></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+
+<script>
+{
+// ---------- tile art ----------
+const svg=s=>`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'>${s}</svg>`)}")`;
+const ART={
+ B:svg(`<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#3a93d6'/><stop offset='1' stop-color='#13599f'/></linearGradient></defs><rect width='40' height='40' fill='url(#g)'/><path d='M-4 14C10 8 22 20 44 10M-4 30C12 24 26 34 44 24' stroke='#fff' stroke-opacity='.13' stroke-width='5' fill='none'/>`),
+ Y:svg(`<rect width='40' height='40' fill='#f4a623'/><g fill='#cf3f1a'><circle cx='20' cy='8' r='5'/><circle cx='20' cy='32' r='5'/><circle cx='8' cy='20' r='5'/><circle cx='32' cy='20' r='5'/><rect x='14' y='14' width='12' height='12' transform='rotate(45 20 20)'/></g><circle cx='20' cy='20' r='3.5' fill='#ffd76a'/><g fill='#ffd76a'><circle cx='20' cy='8' r='1.8'/><circle cx='20' cy='32' r='1.8'/><circle cx='8' cy='20' r='1.8'/><circle cx='32' cy='20' r='1.8'/></g><g fill='#cf3f1a'><circle cx='0' cy='0' r='5'/><circle cx='40' cy='0' r='5'/><circle cx='0' cy='40' r='5'/><circle cx='40' cy='40' r='5'/></g>`),
+ R:svg(`<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#f0545a'/><stop offset='1' stop-color='#c2232d'/></linearGradient></defs><rect width='40' height='40' fill='url(#g)'/><path d='M-4 12C12 6 24 18 44 8' stroke='#fff' stroke-opacity='.14' stroke-width='5' fill='none'/>`),
+ K:svg(`<rect width='40' height='40' fill='#1d2128'/><g fill='none' stroke='#e8edf1' stroke-width='2'><circle cx='20' cy='20' r='8'/><circle cx='0' cy='0' r='8'/><circle cx='40' cy='0' r='8'/><circle cx='0' cy='40' r='8'/><circle cx='40' cy='40' r='8'/></g><g fill='#e8edf1'><circle cx='20' cy='20' r='3'/><circle cx='20' cy='2' r='1.6'/><circle cx='20' cy='38' r='1.6'/><circle cx='2' cy='20' r='1.6'/><circle cx='38' cy='20' r='1.6'/></g>`),
+ W:svg(`<rect width='40' height='40' fill='#eaf6f7'/><g fill='#38a9c9'><polygon points='20,3 24,16 37,20 24,24 20,37 16,24 3,20 16,16'/><polygon points='8,8 20,15 32,8 25,20 32,32 20,25 8,32 15,20' opacity='.55'/></g><circle cx='20' cy='20' r='4' fill='#eaf6f7'/><circle cx='20' cy='20' r='2' fill='#1f7fa3'/>`)
+};
+for(const k in ART)document.documentElement.style.setProperty('--i'+k,ART[k]);
+
+// ---------- scoring engine (pure) ----------
+const COLS=['B','Y','R','K','W'],CN={B:'Blue',Y:'Yellow',R:'Red',K:'Black',W:'White'};
+const FLOOR=[1,1,2,2,2,3,3];
+const fixed=(r,c)=>COLS[(c-r+5)%5];
+const emptyWall=()=>Array.from({length:5},()=>Array(5).fill(null));
+function tilePts(g,r,c){
+ let h=1,v=1;
+ for(let x=c-1;x>=0&&g[r][x];x--)h++;
+ for(let x=c+1;x<5&&g[r][x];x++)h++;
+ for(let y=r-1;y>=0&&g[y][c];y--)v++;
+ for(let y=r+1;y<5&&g[y][c];y++)v++;
+ return h===1&&v===1?1:(h>1?h:0)+(v>1?v:0);
+}
+const floorPen=n=>FLOOR.slice(0,Math.min(7,Math.max(0,n))).reduce((a,b)=>a+b,0);
+function scoreRound(wall,placed,floorN,prev){
+ const g=wall.map(r=>r.slice());let gain=0;
+ const tiles=[...placed].sort((a,b)=>a.r-b.r).map(p=>{g[p.r][p.c]={c:p.col};const pts=tilePts(g,p.r,p.c);gain+=pts;return {...p,pts}});
+ const pen=floorPen(floorN);
+ return {tiles,gain,pen,after:Math.max(0,prev+gain-pen),grid:g};
+}
+function bonus(g){
+ const rows=g.filter(r=>r.every(Boolean)).length;
+ let cols=0;for(let c=0;c<5;c++)if(g.every(r=>r[c]))cols++;
+ const cnt={};COLS.forEach(k=>cnt[k]=0);g.flat().forEach(t=>t&&cnt[t.c]++);
+ const colours=COLS.filter(k=>cnt[k]===5).length;
+ return {rows,cols,colours,cnt,pts:rows*2+cols*7+colours*10};
+}
+
+// ---------- self-check against the rulebook ----------
+const Wl=list=>{const g=emptyWall();list.forEach(([r,c])=>g[r][c]={c:fixed(r,c)});return g};
+const P=(r,c)=>({r,c,col:fixed(r,c)});
+const one=(have,r,c)=>scoreRound(Wl(have),[P(r,c)],0,0).gain;
+const TESTS=[
+ ['Rulebook p.5: a tile with no neighbours scores 1',()=>one([[0,0],[2,3]],1,1),1],
+ ['Rulebook p.5: 3 horizontally linked tiles score 3',()=>one([[1,3],[1,4]],1,2),3],
+ ['Rulebook p.5: 3 vertically linked tiles score 3',()=>one([[0,2],[2,2]],1,2),3],
+ ['Rulebook p.5: 4 horizontal + 3 vertical scores 7',()=>one([[2,0],[2,1],[2,3],[0,2],[1,2]],2,2),7],
+ ['Rulebook p.5: 4 tiles + starting marker on the floor lose 8',()=>floorPen(5),8],
+ ['A full floor line loses 14',()=>floorPen(7),14],
+ ['Tiles beyond the 7th floor space cost nothing more',()=>floorPen(9),14],
+ ['Score never drops below 0',()=>scoreRound(emptyWall(),[],5,3).after,0],
+ ['Rulebook p.4: Peter’s two separate tiles score 1 each',()=>scoreRound(emptyWall(),[P(1,3),P(3,1)],0,0).gain,2],
+ ['Same-round tiles score top to bottom (1 + 4 = 5)',()=>scoreRound(Wl([[1,0]]),[P(1,1),P(0,1)],0,0).gain,5],
+ ['A gap breaks the line (only 2 linked)',()=>one([[0,0],[0,2]],0,3),2],
+ ['Filling a gap links the whole row (5)',()=>one([[0,0],[0,1],[0,3],[0,4]],0,2),5],
+ ['Standard wall: each colour once per row and column',()=>{for(let i=0;i<5;i++){const r=new Set(),c=new Set();for(let j=0;j<5;j++){r.add(fixed(i,j));c.add(fixed(j,i))}if(r.size<5||c.size<5)return false}return true},true],
+ ['Rulebook p.6: full wall bonus = 5×2 + 5×7 + 5×10 = 95',()=>bonus(Wl([...Array(25)].map((_,i)=>[i/5|0,i%5]))).pts,95],
+ ['One complete row only: +2',()=>bonus(Wl([[0,0],[0,1],[0,2],[0,3],[0,4]])).pts,2],
+ ['One complete column only: +7',()=>bonus(Wl([[0,0],[1,0],[2,0],[3,0],[4,0]])).pts,7],
+ ['All 5 blues on the diagonal: +10',()=>bonus(Wl([[0,0],[1,1],[2,2],[3,3],[4,4]])).pts,10]
+];
+const results=TESTS.map(([n,f,want])=>{let got;try{got=f()}catch(e){got='error'}return {n,got,want,ok:got===want}});
+const passed=results.filter(r=>r.ok).length,allOk=passed===results.length;
+document.getElementById('chks').textContent=allOk?`✓ All ${passed} rulebook checks pass`:`✗ ${results.length-passed} of ${results.length} checks failed`;
+document.getElementById('chks').className=allOk?'ok':'n';
+document.getElementById('checks').innerHTML=results.map(r=>`<li><span class="${r.ok?'y':'n'}">${r.ok?'✓':'✗'}</span><span>${r.n}${r.ok?'':` (got ${r.got}, expected ${r.want})`}</span></li>`).join('');
+document.body.dataset.checks=passed+'/'+results.length;
+
+// ---------- app state ----------
+const KEY='azul-scorer-v1';
+const blank=()=>({v2:1,name:'',variant:false,wall:emptyWall(),pending:[],floor:0,marker:false,rounds:[],score:0,ended:null,table:''});
+let S=blank();
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1800)}
+// floor count includes the marker; marker always sits in the first space
+const floorN=()=>S.floor+(S.marker?1:0);
+const preview=()=>scoreRound(S.wall,S.pending,floorN(),S.score);
+
+function renderWall(pv){
+ const pend={};pv.tiles.forEach(t=>pend[t.r+','+t.c]=t);
+ let h='';
+ for(let r=0;r<5;r++){
+  for(let c=0;c<5;c++){
+   const t=S.wall[r][c],p=pend[r+','+c];
+   const col=t?t.c:p?p.col:(S.variant?null:fixed(r,c));
+   const cls=['cell',col?'T-'+col:'',t?'':p?'p':'e'].join(' ');
+   const lab=t?`${CN[t.c]} tile, row ${r+1}, placed round ${t.rd}`:p?`${CN[p.col]} tile, row ${r+1}, scores ${p.pts}, tap to remove`:`Empty${col?' '+CN[col]:''} space, row ${r+1} column ${c+1}`;
+   h+=`<button class="${cls}" data-r="${r}" data-c="${c}" aria-label="${lab}" ${t||S.ended?'disabled':''}>${p?`<span class="pts">+${p.pts}</span>`:''}</button>`;
+  }
+  const n=pv.grid[r].filter(Boolean).length;
+  h+=`<span class="rk ${n===5?'ok':''}">${n===5?'+2':n+'/5'}</span>`;
+ }
+ for(let c=0;c<5;c++){const n=pv.grid.filter(r=>r[c]).length;h+=`<span class="ck ${n===5?'ok':''}">${n===5?'+7':n+'/5'}</span>`}
+ $('wall').innerHTML=h;
+ $('wall').classList.toggle('v',S.variant);
+}
+function renderFloor(){
+ // first button: starting player marker; then 7 spaces. Marker takes the first space's penalty.
+ const n=floorN();
+ let h=`<button class="fs mk ${S.marker?'on':''}" data-mk="1" aria-label="Starting player marker" aria-pressed="${S.marker}" ${S.ended?'disabled':''}><span>★</span><b>1</b></button>`;
+ h+=FLOOR.map((v,i)=>`<button class="fs ${i<n?'on':''} ${S.marker&&i===0?'m':''}" data-f="${i}" aria-label="${i+1} floor space${i?'s':''} filled" aria-pressed="${i<n}" ${S.ended?'disabled':''}><span>−${v}</span><b></b></button>`).join('');
+ $('floor').innerHTML=h;
+}
+function render(){
+ const pv=preview(),rd=S.rounds.length+1,b=bonus(S.wall);
+ if(document.activeElement!==$('name'))$('name').value=S.name;
+ if(document.activeElement!==$('tname'))$('tname').value=S.table;
+ $('variant').checked=S.variant;
+ $('variant').disabled=S.rounds.length>0||S.pending.length>0;
+ $('total').textContent=S.ended?S.ended.total:S.score;
+ $('status').textContent=S.ended?'final score':`round ${rd}`;
+ renderWall(pv);renderFloor();
+ $('ptitle').textContent=S.ended?'Your wall':`Round ${rd}`;
+ $('phint').textContent=S.ended?'Game over':'Tap the tiles you moved to your wall';
+ // sticky bar
+ $('bar').hidden=!!S.ended;
+ $('bsmall').textContent=`Round ${rd}: ${pv.tiles.length} tile${pv.tiles.length===1?'':'s'}, ${floorN()} on the floor`;
+ $('bcalc').innerHTML=`<span class="g">+${pv.gain}</span> <span class="n">−${pv.pen}</span> → ${pv.after}`;
+ $('go').textContent=`Score round ${rd}`;
+ $('undo').disabled=!S.rounds.length||!!S.ended;
+ // banner when a row is complete
+ const rowDone=S.wall.some(r=>r.every(Boolean));
+ $('banner').innerHTML=!S.ended&&rowDone&&!S.pending.length&&!floorN()?`<div class="banner"><span>You completed a row, so this was the last round. Add your end-of-game bonuses once everyone has scored.</span><button class="btn main" id="fin2" type="button">Finish game: +${b.pts} bonus</button></div>`:'';
+ $('bon').innerHTML=`<div><b>${b.rows}</b><span>rows ×2</span></div><div><b>${b.cols}</b><span>columns ×7</span></div><div><b>${b.colours}</b><span>colours ×10</span></div>`;
+ $('chips').innerHTML=COLS.map(k=>`<span class="chip ${b.cnt[k]===5?'ok':''}"><i class="T-${k}"></i>${b.cnt[k]}/5</span>`).join('')+`<span class="chip" style="padding-left:9px">Bonus +${b.pts}</span>`;
+ $('end').textContent=S.ended?'Reopen game':'Finish game now';
+ $('rcount').textContent=S.rounds.length?`${S.rounds.length} scored`:'none yet';
+ $('hist').innerHTML=S.rounds.length?S.rounds.map(x=>`<li><span class="rn">R${x.n}</span><span class="hd">${x.tiles.map(t=>'+'+t.pts).join(' ')||'no tiles'} · floor −${x.pen}</span><span class="hs">${x.after}</span></li>`).reverse().join(''):'<li><span class="hd" style="grid-column:1/-1">No rounds scored yet.</span></li>';
+ $('undo').hidden=!S.rounds.length||!!S.ended;
+ const f=$('fin');
+ if(S.ended){
+  const e=S.ended;f.hidden=false;
+  f.innerHTML=`<h2>${S.name?esc(S.name)+'’s final score':'Final score'}</h2><div class="big">${e.total}</div><div class="sum"><span>Score track</span><b>${e.base}</b><span>Rows ${e.rows} × 2</span><b>+${e.rows*2}</b><span>Columns ${e.cols} × 7</span><b>+${e.cols*7}</b><span>Colours ${e.colours} × 10</span><b>+${e.colours*10}</b><span class="t">Total</span><b class="t">${e.total}</b></div><p class="hint">Tie-break: ${e.rows} complete row${e.rows===1?'':'s'}. <button class="link" id="reopen" type="button" style="color:#fff">Reopen</button></p>`;
+ }else f.hidden=true;
+ $('navlink').href='#setup';
+ $('back').href=S.table?'#t-'+S.table:'#play';
+ save();share();renderTable();
+}
+
+// ---------- dialogs ----------
+let dres=null;
+function ask(title,msg,ok,extra){
+ $('dt').textContent=title;$('dm').textContent=msg;$('dx').innerHTML=extra||'';$('dyes').textContent=ok||'OK';$('dyes').hidden=!ok;
+ $('dlg').showModal();return new Promise(r=>dres=r);
+}
+$('dno').addEventListener('click',()=>{$('dlg').close();dres&&dres(null)});
+$('dyes').addEventListener('click',()=>{$('dlg').close();dres&&dres(true)});
+$('dx').addEventListener('click',e=>{const b=e.target.closest('[data-col]');if(b&&!b.disabled){$('dlg').close();dres&&dres(b.dataset.col)}});
+
+// ---------- scoring interactions ----------
+function addPending(r,c,col){S.pending=S.pending.filter(p=>p.r!==r);S.pending.push({r,c,col})}
+$('wall').addEventListener('click',async e=>{
+ const b=e.target.closest('.cell');if(!b||b.disabled)return;
+ const r=+b.dataset.r,c=+b.dataset.c;
+ const i=S.pending.findIndex(p=>p.r===r&&p.c===c);
+ if(i>=0){S.pending.splice(i,1);render();return}
+ const had=S.pending.some(p=>p.r===r);
+ if(!S.variant){addPending(r,c,fixed(r,c));if(had)toast('One tile per row each round');render();return}
+ const used=new Set();
+ for(let x=0;x<5;x++)if(S.wall[r][x])used.add(S.wall[r][x].c);
+ for(let y=0;y<5;y++){if(S.wall[y][c])used.add(S.wall[y][c].c);const p=S.pending.find(p=>p.r===y&&p.c===c&&y!==r);if(p)used.add(p.col)}
+ const pick=`<div class="pick">${COLS.map(k=>`<button class="cell T-${k}" data-col="${k}" aria-label="${CN[k]}" ${used.has(k)?'disabled':''}></button>`).join('')}</div>`;
+ const col=await ask('Which colour?',`Row ${r+1}, column ${c+1}. Colours already in this row or column are greyed out.`,null,pick);
+ if(col){addPending(r,c,col);render()}
+});
+$('floor').addEventListener('click',e=>{
+ const b=e.target.closest('.fs');if(!b||b.disabled)return;
+ if(b.dataset.mk){if(!S.marker&&floorN()>=7)S.floor--;S.marker=!S.marker;render();return}
+ const n=+b.dataset.f+1,m=S.marker?1:0;
+ if(n<=m){S.marker=false;S.floor=0;render();return}           // tapping the marker's space clears it
+ S.floor=floorN()===n?n-1-m:n-m;render();
+});
+$('go').addEventListener('click',async()=>{
+ const pv=preview();
+ if(!pv.tiles.length&&!floorN()&&!await ask('Nothing this round?','No tiles placed and an empty floor line. Score the round as 0?','Score 0'))return;
+ const before=S.score;
+ pv.tiles.forEach(t=>S.wall[t.r][t.c]={c:t.col,rd:S.rounds.length+1});
+ S.rounds.push({n:S.rounds.length+1,tiles:pv.tiles.map(t=>({r:t.r,c:t.c,col:t.col,pts:t.pts})),gain:pv.gain,floor:S.floor,marker:S.marker,pen:pv.pen,before,after:pv.after});
+ S.score=pv.after;S.pending=[];S.floor=0;S.marker=false;
+ render();scrollTo({top:0,behavior:'smooth'});
+ const d=pv.after-before;toast(`Round ${S.rounds.length}: ${d>=0?'+':''}${d} → ${S.score}`);
+});
+$('undo').addEventListener('click',async()=>{
+ const x=S.rounds[S.rounds.length-1];if(!x)return;
+ if(!await ask(`Undo round ${x.n}?`,'Its tiles come back off your wall so you can enter the round again.','Undo'))return;
+ S.rounds.pop();
+ S.wall.forEach(row=>row.forEach((t,i)=>{if(t&&t.rd===x.n)row[i]=null}));
+ S.pending=x.tiles.map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;S.score=x.before;
+ render();scrollTo({top:0,behavior:'smooth'});
+});
+function finish(){const b=bonus(S.wall);S.ended={base:S.score,rows:b.rows,cols:b.cols,colours:b.colours,total:S.score+b.pts};render()}
+document.addEventListener('click',e=>{
+ if(e.target.id==='fin2'){finish();scrollTo({top:0,behavior:'smooth'})}
+ if(e.target.id==='reopen'){S.ended=null;render()}
+});
+$('end').addEventListener('click',async()=>{
+ if(S.ended){S.ended=null;render();return}
+ if(S.pending.length||floorN()){toast('Score the current round first');return}
+ if(!await ask('Finish the game?','Adds your row, column and colour bonuses to your score.','Finish'))return;
+ finish();location.hash=S.table?'t-'+S.table:'play';
+});
+$('new').addEventListener('click',async()=>{
+ if((S.rounds.length||S.pending.length)&&!await ask('Start a new game?','This clears your wall and score. Your name and table are kept.','New game'))return;
+ const {name,variant,table}=S;S=blank();Object.assign(S,{name,variant,table});render();toast('New game started');
+});
+$('variant').addEventListener('change',e=>{S.variant=e.target.checked;S.pending=[];render()});
+$('name').addEventListener('input',e=>{S.name=e.target.value;save();share();renderTable()});
+
+// ---------- live table (room) ----------
+const BASE='https://claude.ai/artifact/433Nn9XZQ1dcg9AM5HXro8';
+let room=null,R=null,lastP='',peers=[],joining=null;
+const slug=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,24);
+const roomP=(async()=>{try{return await window.claude?.use?.('room')}catch(e){return null}})();
+const NOROOM='The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.';
+function me(){const b=bonus(S.wall);return {n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended}}
+function share(){
+ if(!R)return;const p=me(),j=JSON.stringify(p);if(j===lastP)return;lastP=j;
+ R.presence(p).catch(()=>{});
+}
+function renderTable(){
+ let list=peers.filter(p=>p.kind==='viewer'&&!p.sameTab&&!p.isMe&&p.presence&&typeof p.presence.n==='string')
+  .map(p=>({me:false,n:p.presence.n.slice(0,20),s:Number.isFinite(+p.presence.s)?Math.max(0,Math.round(+p.presence.s)):0,rd:+p.presence.rd|0,h:+p.presence.h|0,f:!!p.presence.f}));
+ const m=me();list.push({me:true,n:S.name,s:m.s,rd:m.rd,h:m.h,f:m.f});
+ list.sort((a,b)=>b.s-a.s||b.h-a.h);
+ const top=list[0],multi=list.length>1;
+ $('lb').innerHTML=list.map((x,i)=>`<li class="${x.me?'me':''} ${multi&&x.s===top.s&&x.h===top.h?'lead':''}"><span class="pl">${i+1}</span><span class="nm">${x.me&&!x.n?'You':esc(x.n)+(x.me?' (you)':'')}<small>${x.f?'final score':x.rd+' round'+(x.rd===1?'':'s')+' scored'} · ${x.h} row${x.h===1?'':'s'}</small></span><span class="s">${x.s}</span></li>`).join('');
+ const msg=$('lbmsg');
+ if(R){msg.textContent=multi?`Table “${S.table}”. Ties go to the most complete rows.`:`Table “${S.table}”: waiting for other players to join.`;}
+ else if(!joining&&!S.table){msg.innerHTML='Not at a table yet. <a href="#setup">Start one and invite players</a>.'}
+ else if(joining&&!R){msg.textContent='Connecting to the table…'}
+ else msg.textContent=S.table?`Not connected to table “${S.table}”.`:'Not at a table yet.';
+ if(R)$('live').textContent=`You’re at table “${S.table}” with ${list.length-1} other player${list.length===2?'':'s'}.`;
+}
+function showQR(t){
+ const url=BASE+'#t-'+t;
+ $('qrl').textContent=url;$('qrbox').hidden=false;
+ try{const q=qrcode(0,'M');q.addData(url);q.make();$('qr').innerHTML=q.createSvgTag({cellSize:6,margin:2,scalable:true});$('qr').hidden=false}
+ catch(e){$('qr').hidden=true}
+}
+async function joinTable(t){
+ S.table=t;save();$('tname').value=t;showQR(t);
+ const my=joining=Symbol();renderTable();
+ $('live').textContent='Connecting to the table…';
+ const slow=setTimeout(()=>{if(joining===my&&!R)$('live').textContent='Still connecting… Your own scoring works meanwhile.'},10000);
+ room=await roomP;clearTimeout(slow);
+ if(joining!==my)return;
+ if(!room){joining=null;$('live').textContent=NOROOM;$('lbmsg').textContent=NOROOM;return}
+ try{
+  if(R){const old=R;R=null;await old.leave().catch(()=>{})}
+  R=await room.join('t-'+t);lastP='';joining=null;
+  R.onPeers(ch=>{peers=ch.peers;renderTable()},()=>{R=null;peers=[];$('live').textContent='Lost the table connection. Tap Start or join table to reconnect.';renderTable()});
+  share();renderTable();
+ }catch(e){R=null;joining=null;$('live').textContent='Couldn’t join the table just now. Try again in a moment.';renderTable()}
+}
+function welcome(t){
+ $('welt').textContent=`Join table “${t}”`;
+ $('weln').value=S.name;
+ $('welnewl').hidden=!(S.rounds.length>0);$('welnew').checked=(S.table!==t)||!!S.ended;
+ $('wel').dataset.t=t;
+ if(!$('wel').open)$('wel').showModal();
+ setTimeout(()=>$('weln').focus(),50);
+}
+$('welf').addEventListener('submit',e=>{
+ e.preventDefault();const n=$('weln').value.trim();if(!n)return;
+ if(!$('welnewl').hidden&&$('welnew').checked){const {variant}=S;S=blank();S.variant=variant}
+ S.name=n.slice(0,20);$('wel').close();
+ const t=$('wel').dataset.t;S.table=t;render();joinTable(t);
+ toast(`Welcome, ${S.name}!`);
+});
+$('welno').addEventListener('click',()=>$('wel').close());
+function startOrJoin(){
+ const t=slug($('tname').value);
+ if(!t){toast('Type a table name first');$('tname').focus();return}
+ if(!S.name.trim()){welcome(t);return}
+ joinTable(t);
+}
+$('tjoin').addEventListener('click',startOrJoin);
+$('tname').addEventListener('keydown',e=>{if(e.key==='Enter')startOrJoin()});
+$('qrcopy').addEventListener('click',()=>{
+ const u=$('qrl').textContent;
+ navigator.clipboard.writeText(u).then(()=>toast('Link copied'),()=>toast('Press and hold the link to copy it'));
+});
+
+// ---------- views (hash routes) ----------
+function route(){
+ const h=location.hash;
+ const setup=h==='#setup';
+ $('vsetup').hidden=!setup;$('vplay').hidden=setup;
+ $('navlink').parentElement.hidden=setup;
+ if(setup){if(S.table)showQR(S.table);scrollTo(0,0);return}
+ const m=/^#t-([a-z0-9-]{1,24})$/.exec(h);
+ if(m){const t=m[1];if(t===S.table&&S.name.trim()){if(!R&&!joining)joinTable(t)}else welcome(t)}
+}
+addEventListener('hashchange',route);
+
+function start(d){
+ if(d&&d.wall)S=Object.assign(blank(),d);
+ else{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.wall)S=Object.assign(blank(),j)}catch(e){}}
+ // earlier versions counted the marker inside floor; now it is separate
+ if(!S.v2){if(S.marker)S.floor=Math.max(0,S.floor-1);S.rounds.forEach(x=>{if(x.marker)x.floor=Math.max(0,x.floor-1)});S.v2=1}
+ render();route();
+ if(!R&&!joining&&S.table&&S.name.trim()&&!/^#t-/.test(location.hash))joinTable(S.table);
+ roomP.then(r=>{room=r;if(!r&&!R){$('live').textContent=NOROOM;if(S.table)$('lbmsg').textContent=NOROOM}else if(!S.table)$('live').textContent='Type a table name and tap Start or join table.';renderTable()});
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
