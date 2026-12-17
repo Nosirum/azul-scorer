@@ -192,6 +192,7 @@ header{padding:16px 16px 14px}
   <h2>Leaderboard</h2>
   <ol class="lb" id="lb"></ol>
   <p class="empty" id="lbmsg"></p>
+  <button class="link" id="gleave" type="button" hidden>Leave this table</button>
  </section>
  <div class="foot"></div>
 
@@ -383,11 +384,11 @@ function render(){
  const f=$('fin');
  if(S.ended){
   const e=S.ended;f.hidden=false;
-  f.innerHTML=`<h2>${S.name?esc(S.name)+'’s final score':'Final score'}</h2><div class="big">${e.total}</div><div class="sum"><span>Score track</span><b>${e.base}</b><span>Rows ${e.rows} × 2</span><b>+${e.rows*2}</b><span>Columns ${e.cols} × 7</span><b>+${e.cols*7}</b><span>Colours ${e.colours} × 10</span><b>+${e.colours*10}</b><span class="t">Total</span><b class="t">${e.total}</b></div><p class="hint">Tie-break: ${e.rows} complete row${e.rows===1?'':'s'}. <button class="link" id="reopen" type="button" style="color:#fff">Reopen</button></p>`;
+  f.innerHTML=`<h2>${S.name?esc(S.name)+'’s final score':'Final score'}</h2><div class="big">${e.total}</div><div class="sum"><span>Score track</span><b>${e.base}</b><span>Rows ${e.rows} × 2</span><b>+${e.rows*2}</b><span>Columns ${e.cols} × 7</span><b>+${e.cols*7}</b><span>Colours ${e.colours} × 10</span><b>+${e.colours*10}</b><span class="t">Total</span><b class="t">${e.total}</b></div><p class="hint">Tie-break: ${e.rows} complete row${e.rows===1?'':'s'}. <button class="link" id="reopen" type="button" style="color:#fff">Reopen</button></p><button class="btn gold wide" id="again" type="button">New game</button>`;
  }else f.hidden=true;
  $('navlink').href='#setup';
  $('back').href=S.table?'#t-'+S.table:'#play';
- save();share();renderTable();
+ save();share();renderTable();navVis();
 }
 
 // ---------- dialogs ----------
@@ -535,8 +536,9 @@ async function joinTable(t){
   share();renderTable();
  }catch(e){R=null;joining=null;$('live').textContent='Couldn’t join the table just now. Try again in a moment.';renderTable()}
 }
-function welcome(t){
+function welcome(t,guest){
  $('welt').textContent=`Join table “${t}”`;
+ $('wel').dataset.g=guest?'1':'';
  $('weln').value=S.name;
  $('welnewl').hidden=!(S.rounds.length>0);$('welnew').checked=(S.table!==t)||!!S.ended;
  $('wel').dataset.t=t;
@@ -547,15 +549,15 @@ $('welf').addEventListener('submit',e=>{
  e.preventDefault();const n=$('weln').value.trim();if(!n)return;
  if(!$('welnewl').hidden&&$('welnew').checked){const {variant}=S;S=blank();S.variant=variant}
  S.name=n.slice(0,20);$('wel').close();
- const t=$('wel').dataset.t;S.table=t;render();joinTable(t);
+ const t=$('wel').dataset.t;S.table=t;S.guest=!!$('wel').dataset.g;render();if(S.guest&&location.hash!=='#t-'+t)location.hash='t-'+t;joinTable(t);
  toast(`Welcome, ${S.name}!`);
 });
 $('welno').addEventListener('click',()=>$('wel').close());
 function startOrJoin(){
  const t=slug($('tname').value);
  if(!t){toast('Type a table name first');$('tname').focus();return}
- if(!S.name.trim()){welcome(t);return}
- joinTable(t);
+ if(!S.name.trim()){welcome(t,false);return}
+ S.guest=false;save();joinTable(t);render();
 }
 $('tjoin').addEventListener('click',startOrJoin);
 $('tname').addEventListener('keydown',e=>{if(e.key==='Enter')startOrJoin()});
@@ -564,15 +566,30 @@ $('qrcopy').addEventListener('click',()=>{
  navigator.clipboard.writeText(u).then(()=>toast('Link copied'),()=>toast('Press and hold the link to copy it'));
 });
 
+// ---------- guests (joined by QR code or link) only score; the host keeps setup ----------
+const isGuest=()=>!!(S.guest&&S.table);
+function navVis(){$('navlink').parentElement.hidden=location.hash==='#setup'||isGuest();$('gleave').hidden=!isGuest()}
+$('gleave').addEventListener('click',async()=>{
+ if(!await ask('Leave this table?','You keep your score but drop off the leaderboard.','Leave'))return;
+ const old=R;R=null;peers=[];joining=null;if(old)old.leave().catch(()=>{});
+ S.table='';S.guest=false;save();if(/^#t-/.test(location.hash))location.hash='play';render();
+});
+document.addEventListener('click',async e=>{
+ if(e.target.id!=='again')return;
+ if(!await ask('Start a new game?','Clears your wall and score. You stay at the table.','New game'))return;
+ const {name,variant,table,guest}=S;S=blank();Object.assign(S,{name,variant,table,guest});render();scrollTo({top:0,behavior:'smooth'});toast('New game started');
+});
+
 // ---------- views (hash routes) ----------
 function route(){
  const h=location.hash;
- const setup=h==='#setup';
+ const setup=h==='#setup'&&!isGuest();
+ if(h==='#setup'&&!setup){location.replace('#play');return}
  $('vsetup').hidden=!setup;$('vplay').hidden=setup;
- $('navlink').parentElement.hidden=setup;
+ navVis();
  if(setup){if(S.table)showQR(S.table);scrollTo(0,0);return}
  const m=/^#t-([a-z0-9-]{1,24})$/.exec(h);
- if(m){const t=m[1];if(t===S.table&&S.name.trim()){if(!R&&!joining)joinTable(t)}else welcome(t)}
+ if(m){const t=m[1];if(t===S.table&&S.name.trim()){if(!R&&!joining)joinTable(t)}else welcome(t,true)}
 }
 addEventListener('hashchange',route);
 
