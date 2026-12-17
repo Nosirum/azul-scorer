@@ -139,7 +139,7 @@ dialog::backdrop{background:#0c1d33b0}
 .pick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
 .pick .cell:disabled{opacity:.15}
 .foot{height:8px}
-.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:20;background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}
+.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:20;background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 .toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -198,7 +198,7 @@ dialog::backdrop{background:#0c1d33b0}
 <main id="vsetup" hidden>
  <section class="card">
   <h2>The table</h2>
-  <p class="hint" id="thint">Start a table, then let the others scan the code to open this scorer on their own phones.</p>
+  <p class="hint">Start a table, then let the others scan the code. They type their name and appear on everyone’s leaderboard.</p>
   <div class="row"><input class="tin" id="tname" placeholder="Table name, e.g. friday" aria-label="Table name" maxlength="24" autocomplete="off"></div>
   <div class="row" style="margin-top:10px"><button class="btn main" id="tjoin" type="button">Start or join table</button></div>
   <div id="qrbox" hidden>
@@ -235,7 +235,7 @@ dialog::backdrop{background:#0c1d33b0}
 </main>
 
 <dialog id="dlg"><h2 id="dt"></h2><p class="hint" id="dm"></p><div id="dx"></div><div class="row"><button class="btn" id="dno" type="button">Cancel</button><button class="btn main" id="dyes" type="button">OK</button></div></dialog>
-<dialog id="wel"><h2 id="welt">Join the table</h2><p class="hint" id="welh">Type your name to start scoring.</p><form id="welf"><input class="tin" id="weln" placeholder="Your name" aria-label="Your name" maxlength="20" autocomplete="off" required><label class="tog" id="welnewl"><input type="checkbox" id="welnew"> Start a new game (clears your wall)</label><div class="row"><button class="btn" id="welno" type="button">Not now</button><button class="btn main" type="submit">Join</button></div></form></dialog>
+<dialog id="wel"><h2 id="welt">Join the table</h2><p class="hint">Type your name so the others can see your score.</p><form id="welf"><input class="tin" id="weln" placeholder="Your name" aria-label="Your name" maxlength="20" autocomplete="off" required><label class="tog" id="welnewl"><input type="checkbox" id="welnew"> Start a new game (clears your wall)</label><div class="row"><button class="btn" id="welno" type="button">Not now</button><button class="btn main" type="submit">Join</button></div></form></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 
@@ -457,10 +457,36 @@ $('name').addEventListener('input',e=>{S.name=e.target.value;save();share();rend
 const BASE=window.claude?'https://claude.ai/artifact/433Nn9XZQ1dcg9AM5HXro8':location.href.split('#')[0];
 let room=null,R=null,lastP='',peers=[],joining=null;
 const slug=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,24);
-const roomP=(async()=>{try{return await window.claude?.use?.('room')}catch(e){return null}})();
-const NOROOM=window.claude?'The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.':'This copy has no live leaderboard, so each player keeps their own score here. Compare totals when the game ends.';
-// Wording that promises a shared leaderboard only applies inside Claude
-if(window.claude){$('thint').textContent='Start a table, then let the others scan the code. They type their name and appear on everyone’s leaderboard.';$('welh').textContent='Type your name so the others can see your score.'}
+// Outside Claude (e.g. GitHub Pages) phones at a table connect directly with Trystero (github.com/dmotz/trystero):
+// public Nostr relays only introduce the phones; names and scores then travel peer to peer, end-to-end encrypted.
+const P2P=!window.claude;
+const P2P_LIB='https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
+const P2P_APP='nosirum/azul-scorer';
+const isPresence=v=>!!v&&typeof v==='object'&&!Array.isArray(v)&&typeof v.n==='string';
+async function p2pRooms(){
+ const {joinRoom}=await import(P2P_LIB);
+ let current=null;
+ return {join:async name=>{
+  if(current){const old=current;current=null;await old.leave().catch(()=>{})}
+  const r=current=joinRoom({appId:P2P_APP},name);
+  const st=r.makeUserState('player',null,{maxBytes:1024});
+  const self=(await r.getSelf()).userId;
+  const nameOf=id=>{const v=st.get(id);return isPresence(v)&&v.n.trim()?v.n.trim().slice(0,20):'A player'};
+  let cb=null,lastErr=0;
+  const emit=()=>{if(cb)cb({peers:Object.entries(st.getAll()).filter(([id,v])=>id!==self&&isPresence(v)).map(([id,v])=>({id,kind:'viewer',presence:v}))})};
+  st.onChange(emit);
+  r.onUserJoin(({userId})=>{toast(`${nameOf(userId)} joined the table`);emit()});
+  r.onUserLeave(({userId})=>{toast(`${nameOf(userId)} left the table`);setTimeout(emit,0)});
+  r.onError(e=>{if(e&&e.code==='peer-connect-failed'&&Date.now()-lastErr>30000){lastErr=Date.now();toast('Can’t reach a player’s phone. Try the same Wi-Fi.')}});
+  return {
+   presence:p=>st.set(p),
+   onPeers:fn=>{cb=fn;emit()},
+   leave:async()=>{cb=null;if(current===r)current=null;await r.leave()}
+  };
+ }};
+}
+const roomP=(async()=>{try{return P2P?await p2pRooms():await window.claude.use?.('room')}catch(e){return null}})();
+const NOROOM=P2P?'Couldn’t start the live leaderboard, so each player keeps their own score for now. Check your internet connection, then reload the page.':'The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.';
 function me(){const b=bonus(S.wall);return {n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended}}
 function share(){
  if(!R)return;const p=me(),j=JSON.stringify(p);if(j===lastP)return;lastP=j;
@@ -474,7 +500,7 @@ function renderTable(){
  const top=list[0],multi=list.length>1;
  $('lb').innerHTML=list.map((x,i)=>`<li class="${x.me?'me':''} ${multi&&x.s===top.s&&x.h===top.h?'lead':''}"><span class="pl">${i+1}</span><span class="nm">${x.me&&!x.n?'You':esc(x.n)+(x.me?' (you)':'')}<small>${x.f?'final score':x.rd+' round'+(x.rd===1?'':'s')+' scored'} · ${x.h} row${x.h===1?'':'s'}</small></span><span class="s">${x.s}</span></li>`).join('');
  const msg=$('lbmsg');
- if(R){msg.textContent=multi?`Table “${S.table}”. Ties go to the most complete rows.`:`Table “${S.table}”: waiting for other players to join.`;}
+ if(R){msg.textContent=multi?`Table “${S.table}”. Ties go to the most complete rows.`:`Table “${S.table}”: waiting for other players to join.${P2P?' They need this page open, ideally on the same Wi-Fi as you.':''}`;}
  else if(!joining&&!S.table){msg.innerHTML='Not at a table yet. <a href="#setup">Start one and invite players</a>.'}
  else if(joining&&!R){msg.textContent='Connecting to the table…'}
  else msg.textContent=S.table?`Not connected to table “${S.table}”.`:'Not at a table yet.';
