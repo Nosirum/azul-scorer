@@ -456,7 +456,7 @@ $('end').addEventListener('click',async()=>{
 });
 $('new').addEventListener('click',async()=>{
  if((S.rounds.length||S.pending.length)&&!await ask('Start a new game?','This clears your wall and score. Your name and table are kept.','New game'))return;
- const {name,variant,table}=S;S=blank();Object.assign(S,{name,variant,table});render();toast('New game started');
+ const {name,variant,table,host}=S;S=blank();Object.assign(S,{name,variant,table,host});render();toast('New game started');
 });
 $('variant').addEventListener('change',e=>{S.variant=e.target.checked;S.pending=[];render()});
 $('name').addEventListener('input',e=>{S.name=e.target.value;save();share();renderTable()});
@@ -549,7 +549,7 @@ $('welf').addEventListener('submit',e=>{
  e.preventDefault();const n=$('weln').value.trim();if(!n)return;
  if(!$('welnewl').hidden&&$('welnew').checked){const {variant}=S;S=blank();S.variant=variant}
  S.name=n.slice(0,20);$('wel').close();
- const t=$('wel').dataset.t;S.table=t;S.guest=!!$('wel').dataset.g;render();if(S.guest&&location.hash!=='#t-'+t)location.hash='t-'+t;joinTable(t);
+ const t=$('wel').dataset.t;S.table=t;S.host=!$('wel').dataset.g;render();if(!S.host&&location.hash!=='#t-'+t)location.hash='t-'+t;joinTable(t);
  toast(`Welcome, ${S.name}!`);
 });
 $('welno').addEventListener('click',()=>$('wel').close());
@@ -557,7 +557,7 @@ function startOrJoin(){
  const t=slug($('tname').value);
  if(!t){toast('Type a table name first');$('tname').focus();return}
  if(!S.name.trim()){welcome(t,false);return}
- S.guest=false;save();joinTable(t);render();
+ S.host=true;save();joinTable(t);render();
 }
 $('tjoin').addEventListener('click',startOrJoin);
 $('tname').addEventListener('keydown',e=>{if(e.key==='Enter')startOrJoin()});
@@ -566,18 +566,18 @@ $('qrcopy').addEventListener('click',()=>{
  navigator.clipboard.writeText(u).then(()=>toast('Link copied'),()=>toast('Press and hold the link to copy it'));
 });
 
-// ---------- guests (joined by QR code or link) only score; the host keeps setup ----------
-const isGuest=()=>!!(S.guest&&S.table);
+// ---------- only the game master (who started the table on the setup page) sees setup; everyone else at a table only scores ----------
+const isGuest=()=>!!(S.table&&!S.host);
 function navVis(){$('navlink').parentElement.hidden=location.hash==='#setup'||isGuest();$('gleave').hidden=!isGuest()}
 $('gleave').addEventListener('click',async()=>{
  if(!await ask('Leave this table?','You keep your score but drop off the leaderboard.','Leave'))return;
  const old=R;R=null;peers=[];joining=null;if(old)old.leave().catch(()=>{});
- S.table='';S.guest=false;save();if(/^#t-/.test(location.hash))location.hash='play';render();
+ S.table='';S.host=false;save();if(/^#t-/.test(location.hash))location.hash='play';render();
 });
 document.addEventListener('click',async e=>{
  if(e.target.id!=='again')return;
  if(!await ask('Start a new game?','Clears your wall and score. You stay at the table.','New game'))return;
- const {name,variant,table,guest}=S;S=blank();Object.assign(S,{name,variant,table,guest});render();scrollTo({top:0,behavior:'smooth'});toast('New game started');
+ const {name,variant,table,host}=S;S=blank();Object.assign(S,{name,variant,table,host});render();scrollTo({top:0,behavior:'smooth'});toast('New game started');
 });
 
 // ---------- views (hash routes) ----------
@@ -598,6 +598,8 @@ function start(d){
  else{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.wall)S=Object.assign(blank(),j)}catch(e){}}
  // earlier versions counted the marker inside floor; now it is separate
  if(!S.v2){if(S.marker)S.floor=Math.max(0,S.floor-1);S.rounds.forEach(x=>{if(x.marker)x.floor=Math.max(0,x.floor-1)});S.v2=1}
+ // the previous version marked the table starter with guest:false
+ if(S.guest===false&&S.table)S.host=true;delete S.guest;
  render();route();
  if(!R&&!joining&&S.table&&S.name.trim()&&!/^#t-/.test(location.hash))joinTable(S.table);
  roomP.then(r=>{room=r;if(!r&&!R){$('live').textContent=NOROOM;if(S.table)$('lbmsg').textContent=NOROOM}else if(!S.table)$('live').textContent='Type a table name and tap Start or join table.';renderTable()});
