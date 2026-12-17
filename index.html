@@ -154,6 +154,7 @@ header{padding:16px 16px 14px}
 .bar #total.bump{animation:bump .5s}
 @keyframes bump{40%{transform:scale(1.18);color:var(--gold)}}
 @media(prefers-reduced-motion:reduce){.bar #total.bump{animation:none}}
+.btn.danger{background:var(--red);color:#fff;border-color:var(--navy)}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 .toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -222,6 +223,8 @@ header{padding:16px 16px 14px}
   <h2>Game</h2>
   <label class="tog"><input type="checkbox" id="variant"> Grey wall variant for everyone at the table</label>
   <div class="row" style="margin-top:8px"><button class="btn" id="end" type="button">Finish game now</button><button class="btn" id="new" type="button">New game</button></div>
+  <div class="row" style="margin-top:10px"><button class="btn danger" id="resetall" type="button">Reset all scores</button></div>
+  <p class="hint" style="margin:6px 0 0">Clears every player’s wall and score at your table and starts a new game for everyone.</p>
  </section>
 
  <section class="card">
@@ -457,7 +460,7 @@ $('end').addEventListener('click',async()=>{
 });
 $('new').addEventListener('click',async()=>{
  if((S.rounds.length||S.pending.length)&&!await ask('Start a new game?','This clears your wall and score. Your name and table are kept.','New game'))return;
- const {name,variant,table,host}=S;S=blank();Object.assign(S,{name,variant,table,host});render();toast('New game started');
+ const {name,variant,table,host,rs,rsT,rsV}=S;S=blank();Object.assign(S,{name,variant,table,host,rs,rsT,rsV});render();toast('New game started');
 });
 $('variant').addEventListener('change',e=>{S.variant=e.target.checked;S.pending=[];render()});
 $('name').addEventListener('input',e=>{S.name=e.target.value;save();share();renderTable()});
@@ -497,11 +500,14 @@ async function p2pRooms(){
 }
 const roomP=(async()=>{try{return P2P?await p2pRooms():await window.claude.use?.('room')}catch(e){return null}})();
 const NOROOM=P2P?'Couldn’t start the live leaderboard, so each player keeps their own score for now. Check your internet connection, then reload the page.':'The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.';
-function me(){const b=bonus(S.wall);return {n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended,gm:S.host&&S.table?1:0,v:S.variant?1:0}}
+function me(){const b=bonus(S.wall);return {n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended,gm:S.host&&S.table?1:0,v:S.variant?1:0,rs:S.host&&S.table?(S.rs||0):0}}
 // players follow the game master's wall (coloured or grey); a game already under way keeps its wall
 function applyGM(){
  if(!isGuest())return;
  const gm=peers.find(p=>p&&p.presence&&p.presence.gm===1);if(!gm)return;
+ const rs=+gm.presence.rs||0;
+ if(S.rsT!==S.table){S.rsT=S.table;S.rsV=rs;save()}
+ else if(rs!==S.rsV){const keep={name:S.name,table:S.table,host:S.host,variant:gm.presence.v===1,rsT:S.table,rsV:rs};S=blank();Object.assign(S,keep);applyGM.told=0;render();scrollTo({top:0,behavior:'smooth'});toast('The game master reset all scores: new game');return}
  const v=gm.presence.v===1;if(v===S.variant){applyGM.told=0;return}
  if(S.rounds.length){if(!applyGM.told){applyGM.told=1;toast('The game master changed the wall: it applies from your next game')}return}
  S.variant=v;S.pending=[];applyGM.told=0;render();toast(v?'Grey wall variant: set by the game master':'Coloured wall: set by the game master');
@@ -587,7 +593,13 @@ $('gleave').addEventListener('click',async()=>{
 document.addEventListener('click',async e=>{
  if(e.target.id!=='again')return;
  if(!await ask('Start a new game?','Clears your wall and score. You stay at the table.','New game'))return;
- const {name,variant,table,host}=S;S=blank();Object.assign(S,{name,variant,table,host});render();scrollTo({top:0,behavior:'smooth'});toast('New game started');
+ const {name,variant,table,host,rs,rsT,rsV}=S;S=blank();Object.assign(S,{name,variant,table,host,rs,rsT,rsV});render();scrollTo({top:0,behavior:'smooth'});toast('New game started');
+});
+
+$('resetall').addEventListener('click',async()=>{
+ const msg=S.table?`Clears every player’s wall and score at table “${S.table}” and starts a new game for everyone.`:'Clears your wall and score. You’re not at a table, so only your score is reset.';
+ if(!await ask('Reset all scores?',msg,'Reset'))return;
+ const keep={name:S.name,table:S.table,host:S.host,variant:S.variant,rs:Date.now()};S=blank();Object.assign(S,keep);render();toast(S.table?'All scores reset: new game for everyone':'Scores reset');
 });
 
 // ---------- views (hash routes) ----------
