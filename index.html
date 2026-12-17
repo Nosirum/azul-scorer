@@ -223,7 +223,7 @@ header{padding:16px 16px 14px}
   <h2>Game</h2>
   <label class="tog"><input type="checkbox" id="variant"> Grey wall variant for everyone at the table</label>
   <div class="row" style="margin-top:8px"><button class="btn" id="end" type="button">Finish game now</button><button class="btn" id="new" type="button">New game</button></div>
-  <div class="row" style="margin-top:10px"><button class="btn danger" id="resetall" type="button">Reset all scores</button></div>
+  <div class="row" style="margin-top:10px"><button class="btn danger" id="resetall" type="button">Reset all scores</button><button class="btn" id="undoreset" type="button" hidden>Undo reset</button></div>
   <p class="hint" style="margin:6px 0 0">Clears every player’s wall and score at your table and starts a new game for everyone.</p>
  </section>
 
@@ -392,6 +392,7 @@ function render(){
  }else f.hidden=true;
  $('navlink').href='#setup';
  $('back').href=S.table?'#t-'+S.table:'#play';
+ $('undoreset').hidden=!(S.prev&&!S.rounds.length);
  save();share();renderTable();navVis();
 }
 
@@ -510,7 +511,8 @@ function applyGM(){
  const gm=peers.find(p=>p&&p.presence&&p.presence.gm===1);if(!gm)return;
  const rs=+gm.presence.rs||0;
  if(S.rsT!==S.table){S.rsT=S.table;S.rsV=rs;save()}
- else if(rs!==S.rsV){const keep={name:S.name,table:S.table,host:S.host,variant:gm.presence.v===1,rsT:S.table,rsV:rs};S=blank();Object.assign(S,keep);applyGM.told=0;render();scrollTo({top:0,behavior:'smooth'});toast('The game master reset all scores: new game');return}
+ else if(rs!==S.rsV&&S.prev&&S.prev.rsT===S.table&&rs===S.prev.rsV){S=Object.assign(blank(),S.prev);S.rsT=S.table;S.rsV=rs;applyGM.told=0;render();toast('The game master undid the reset: scores restored');return}
+ else if(rs!==S.rsV){const prev={...S};delete prev.prev;const keep={name:S.name,table:S.table,host:S.host,variant:gm.presence.v===1,rsT:S.table,rsV:rs,prev};S=blank();Object.assign(S,keep);applyGM.told=0;render();scrollTo({top:0,behavior:'smooth'});toast('The game master reset all scores: new game');return}
  const v=gm.presence.v===1;if(v===S.variant){applyGM.told=0;return}
  if(S.rounds.length){if(!applyGM.told){applyGM.told=1;toast('The game master changed the wall: it applies from your next game')}return}
  S.variant=v;S.pending=[];applyGM.told=0;render();toast(v?'Grey wall variant: set by the game master':'Coloured wall: set by the game master');
@@ -602,7 +604,14 @@ document.addEventListener('click',async e=>{
 $('resetall').addEventListener('click',async()=>{
  const msg=S.table?`Clears every player’s wall and score at table “${S.table}” and starts a new game for everyone.`:'Clears your wall and score. You’re not at a table, so only your score is reset.';
  if(!await ask('Reset all scores?',msg,'Reset'))return;
- const keep={name:S.name,table:S.table,host:S.host,variant:S.variant,rs:Date.now()};S=blank();Object.assign(S,keep);render();toast(S.table?'All scores reset: new game for everyone':'Scores reset');
+ const prev={...S};delete prev.prev;
+ const keep={name:S.name,table:S.table,host:S.host,variant:S.variant,rs:Date.now(),prev};S=blank();Object.assign(S,keep);render();toast(S.table?'All scores reset: new game for everyone':'Scores reset');
+});
+
+$('undoreset').addEventListener('click',async()=>{
+ if(!S.prev)return;
+ if(!await ask('Undo the reset?',S.table?'Everyone’s walls and scores go back to how they were before the reset. Anything scored since is lost.':'Your wall and score go back to how they were before the reset.','Undo reset'))return;
+ S=Object.assign(blank(),S.prev);render();toast(S.table?'Reset undone: scores restored for everyone':'Reset undone');
 });
 
 // ---------- views (hash routes) ----------
