@@ -139,7 +139,22 @@ dialog::backdrop{background:#0c1d33b0}
 .pick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
 .pick .cell:disabled{opacity:.15}
 .foot{height:8px}
-.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:20;background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:calc(100vw - 32px);text-align:center}
+.plaque{display:block;text-align:center;padding:10px 22px 12px;border-radius:30px/40%}
+.plaque h1{font-size:clamp(50px,15vw,68px);line-height:1;letter-spacing:.06em;margin:0;text-shadow:0 2px 0 #3aa7c855}
+#name{display:block;max-width:240px;margin:2px auto 0;text-align:center}
+header{padding:16px 16px 14px}
+.head{align-items:center}
+.head .link{min-height:36px;font-size:14px;white-space:nowrap}
+.bar{gap:10px}
+.bar .tot{display:grid;justify-items:center;line-height:1;padding-right:12px;border-right:2px solid #ffffff33}
+.bar #total{font:900 50px/1 "Cinzel Decorative",Georgia,serif;color:#fdf6ec;text-shadow:0 2px 0 #00000055}
+.bar .tot #status{color:var(--gold);font-size:12px;font-weight:700;font-style:normal}
+.bar strong{font-size:19px}
+.bar .btn.gold{min-width:0;padding:10px 14px;font-size:16px;box-shadow:inset 0 0 0 2px #fff6}
+.bar #total.bump{animation:bump .5s}
+@keyframes bump{40%{transform:scale(1.18);color:var(--gold)}}
+@media(prefers-reduced-motion:reduce){.bar #total.bump{animation:none}}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;background:var(--navy);color:#fff;border:2px solid var(--gold);padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 .toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -148,7 +163,6 @@ dialog::backdrop{background:#0c1d33b0}
 <header>
  <div class="plaque">
   <h1>Azul</h1>
-  <div class="sc"><span id="total">0</span><span id="status">round 1</span></div>
   <input id="name" placeholder="Tap to add your name" aria-label="Your name" maxlength="20" autocomplete="off">
  </div>
  <nav class="nav"><a id="navlink" href="#setup">Table, QR code &amp; settings</a></nav>
@@ -160,7 +174,7 @@ dialog::backdrop{background:#0c1d33b0}
  <div id="banner"></div>
 
  <section class="card" id="play">
-  <div class="head"><h2 id="ptitle">Round 1</h2><p class="hint" id="phint">Tap the tiles you moved to your wall</p></div>
+  <div class="head"><h2 id="ptitle">Round 1</h2><p class="hint" id="phint">Tap the tiles you moved to your wall</p><button class="link" id="undo" type="button" hidden>Undo last round</button></div>
   <div class="boardwrap">
    <div class="board" id="wall"></div>
    <div class="floor" id="floor"></div>
@@ -175,13 +189,6 @@ dialog::backdrop{background:#0c1d33b0}
  </section>
 
  <section class="card">
-  <details id="rdet"><summary><h2>Rounds</h2><span class="hd" id="rcount"></span></summary>
-   <ul class="hist" id="hist"></ul>
-   <button class="link" id="undo" type="button">Undo last round</button>
-  </details>
- </section>
-
- <section class="card">
   <h2>Leaderboard</h2>
   <ol class="lb" id="lb"></ol>
   <p class="empty" id="lbmsg"></p>
@@ -189,6 +196,7 @@ dialog::backdrop{background:#0c1d33b0}
  <div class="foot"></div>
 
  <div class="bar" id="bar">
+  <div class="tot"><span id="total">0</span><small id="status">points</small></div>
   <div class="calc"><small id="bsmall">Round 1</small><strong id="bcalc">0</strong></div>
   <button class="btn gold" id="go" type="button">Score round</button>
  </div>
@@ -354,15 +362,17 @@ function render(){
  $('variant').checked=S.variant;
  $('variant').disabled=S.rounds.length>0||S.pending.length>0;
  $('total').textContent=S.ended?S.ended.total:S.score;
- $('status').textContent=S.ended?'final score':`round ${rd}`;
+ $('status').textContent=S.ended?'final':'points';
  renderWall(pv);renderFloor();
  $('ptitle').textContent=S.ended?'Your wall':`Round ${rd}`;
- $('phint').textContent=S.ended?'Game over':'Tap the tiles you moved to your wall';
+ $('phint').hidden=S.rounds.length>0||!!S.ended;
+ $('undo').hidden=!S.rounds.length||!!S.ended;
+ $('undo').textContent=`Undo round ${S.rounds.length}`;
  // sticky bar
- $('bar').hidden=!!S.ended;
- $('bsmall').textContent=`Round ${rd}: ${pv.tiles.length} tile${pv.tiles.length===1?'':'s'}, ${floorN()} on the floor`;
- $('bcalc').innerHTML=`<span class="g">+${pv.gain}</span> <span class="n">−${pv.pen}</span> → ${pv.after}`;
- $('go').textContent=`Score round ${rd}`;
+ $('go').hidden=!!S.ended;
+ $('bsmall').textContent=S.ended?'Game over':`Round ${rd}`+(floorN()?` · floor ${floorN()}`:'');
+ $('bcalc').innerHTML=S.ended?'Bonuses included':`<span class="g">+${pv.gain}</span> <span class="n">−${pv.pen}</span> → ${pv.after}`;
+ $('go').textContent='Score round';
  $('undo').disabled=!S.rounds.length||!!S.ended;
  // banner when a row is complete
  const rowDone=S.wall.some(r=>r.every(Boolean));
@@ -370,9 +380,6 @@ function render(){
  $('bon').innerHTML=`<div><b>${b.rows}</b><span>rows ×2</span></div><div><b>${b.cols}</b><span>columns ×7</span></div><div><b>${b.colours}</b><span>colours ×10</span></div>`;
  $('chips').innerHTML=COLS.map(k=>`<span class="chip ${b.cnt[k]===5?'ok':''}"><i class="T-${k}"></i>${b.cnt[k]}/5</span>`).join('')+`<span class="chip" style="padding-left:9px">Bonus +${b.pts}</span>`;
  $('end').textContent=S.ended?'Reopen game':'Finish game now';
- $('rcount').textContent=S.rounds.length?`${S.rounds.length} scored`:'none yet';
- $('hist').innerHTML=S.rounds.length?S.rounds.map(x=>`<li><span class="rn">R${x.n}</span><span class="hd">${x.tiles.map(t=>'+'+t.pts).join(' ')||'no tiles'} · floor −${x.pen}</span><span class="hs">${x.after}</span></li>`).reverse().join(''):'<li><span class="hd" style="grid-column:1/-1">No rounds scored yet.</span></li>';
- $('undo').hidden=!S.rounds.length||!!S.ended;
  const f=$('fin');
  if(S.ended){
   const e=S.ended;f.hidden=false;
@@ -424,6 +431,7 @@ $('go').addEventListener('click',async()=>{
  S.rounds.push({n:S.rounds.length+1,tiles:pv.tiles.map(t=>({r:t.r,c:t.c,col:t.col,pts:t.pts})),gain:pv.gain,floor:S.floor,marker:S.marker,pen:pv.pen,before,after:pv.after});
  S.score=pv.after;S.pending=[];S.floor=0;S.marker=false;
  render();scrollTo({top:0,behavior:'smooth'});
+ const tt=$('total');tt.classList.remove('bump');void tt.offsetWidth;tt.classList.add('bump');
  const d=pv.after-before;toast(`Round ${S.rounds.length}: ${d>=0?'+':''}${d} → ${S.score}`);
 });
 $('undo').addEventListener('click',async()=>{
