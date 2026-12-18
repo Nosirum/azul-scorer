@@ -147,6 +147,10 @@ dialog::backdrop{background:#0c1d33b0}
 @keyframes pop{0%{transform:scale(.3) rotate(-25deg);opacity:0}70%{transform:scale(1.15) rotate(6deg);opacity:1}100%{transform:none}}
 #banner{display:grid;gap:10px}
 .banner.warn{background:light-dark(#ffe2dd,#5a2420);color:var(--ink);border-color:var(--red)}
+.ftt{margin-top:14px;padding-top:10px;border-top:2px solid #ffffff40}
+.ftt h3{margin:0;font:700 17px Merriweather,serif;color:var(--gold)}
+.ftt h3 small,.ftt .sum small{font-weight:400;font-style:italic;color:#cfe0ff;font-size:13px}
+.ftt .sum .t{border:0;padding:0;margin:0}
 .who{font-weight:900;color:var(--gold);margin:10px 0 0;font-size:18px}
 @media(prefers-reduced-motion:reduce){.trophy{animation:none}}
 .pick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
@@ -426,7 +430,7 @@ function render(){
  const f=$('fin');
  if(S.ended){
   const e=S.ended;f.hidden=false;
-  f.innerHTML=`<h2>${S.name?esc(S.name)+'’s final score':'Final score'}</h2><div class="big">${e.total}</div><div class="sum"><span>Score track</span><b>${e.base}</b><span>Rows ${e.rows} × 2</span><b>+${e.rows*2}</b><span>Columns ${e.cols} × 7</span><b>+${e.cols*7}</b><span>Colours ${e.colours} × 10</span><b>+${e.colours*10}</b><span class="t">Total</span><b class="t">${e.total}</b></div>${finalWho()}<p class="hint">Tie-break: ${e.rows} complete row${e.rows===1?'':'s'}. <button class="link" id="reopen" type="button" style="color:#fff">Reopen</button></p><button class="btn gold wide" id="again" type="button">New game</button>`;
+  f.innerHTML=`<h2>${S.name?esc(S.name)+'’s final score':'Final score'}</h2><div class="big">${e.total}</div><div class="sum"><span>Score track</span><b>${e.base}</b><span>Rows ${e.rows} × 2</span><b>+${e.rows*2}</b><span>Columns ${e.cols} × 7</span><b>+${e.cols*7}</b><span>Colours ${e.colours} × 10</span><b>+${e.colours*10}</b><span class="t">Total</span><b class="t">${e.total}</b></div>${finalWho()}${finalTotals()}<p class="hint">Tie-break: ${e.rows} complete row${e.rows===1?'':'s'}. <button class="link" id="reopen" type="button" style="color:#fff">Reopen</button></p><button class="btn gold wide" id="again" type="button">New game</button>`;
  }else f.hidden=true;
  $('navlink').href='#setup';
  $('back').href=S.table?'#t-'+S.table:'#play';
@@ -710,13 +714,23 @@ function myTotals(){
  if(S.ended&&S.table&&!gs.some(x=>x.id===id))a.push({s:S.ended.total,w:S.won&&S.won===id?1:0});
  return {p:a.reduce((t,x)=>t+x.s,0),c:a.length,w:a.reduce((t,x)=>t+x.w,0)};
 }
-function renderTotals(){
+// everyone's table totals, best first; rank is shared on equal points and wins
+function totalsList(){
  const list=[{me:true,n:S.name||'You',...myTotals()},...others().filter(p=>p.tt&&p.tt.c).map(p=>({me:false,n:p.n,...p.tt}))].filter(x=>x.c>0);
- const show=!!S.table&&list.length>0;$('ttbox').hidden=!show;if(!show)return;
  list.sort((a,b)=>b.p-a.p||b.w-a.w||String(a.n).localeCompare(String(b.n)));
+ list.forEach(x=>x.rank=1+list.filter(y=>y.p>x.p||(y.p===x.p&&y.w>x.w)).length);
+ return S.table?list:[];
+}
+function renderTotals(){
+ const list=totalsList(),show=list.length>0;$('ttbox').hidden=!show;if(!show)return;
  const g=Math.max(...list.map(x=>x.c));$('ttn').textContent=`· ${g} game${g===1?'':'s'}`;
- const rank=x=>1+list.filter(y=>y.p>x.p||(y.p===x.p&&y.w>x.w)).length;
- $('tt').innerHTML=list.map(x=>`<li class="${x.me?'me':''} ${list.length>1&&rank(x)===1?'lead':''}"><span class="pl">${rank(x)}</span><span class="nm">${esc(x.n)}${x.me&&S.name?' (you)':''}<small>${x.c} game${x.c===1?'':'s'} · ${x.w} win${x.w===1?'':'s'}</small></span><span class="s">${x.p}</span></li>`).join('');
+ $('tt').innerHTML=list.map(x=>`<li class="${x.me?'me':''} ${list.length>1&&x.rank===1?'lead':''}"><span class="pl">${x.rank}</span><span class="nm">${esc(x.n)}${x.me&&S.name?' (you)':''}<small>${x.c} game${x.c===1?'':'s'} · ${x.w} win${x.w===1?'':'s'}</small></span><span class="s">${x.p}</span></li>`).join('');
+}
+// table totals on my final score card
+function finalTotals(){
+ const list=totalsList();if(!list.length)return '';
+ const g=Math.max(...list.map(x=>x.c));
+ return `<div class="ftt"><h3>Table totals <small>· ${g} game${g===1?'':'s'}</small></h3><div class="sum">${list.map(x=>`<span class="${x.me?'t':''}">${x.rank}. ${esc(x.n)}${x.me&&S.name?' (you)':''} <small>· ${x.w} win${x.w===1?'':'s'}</small></span><b class="${x.me?'t':''}">${x.p}</b>`).join('')}</div></div>`;
 }
 function renderTable(){
  applyGM();renderTotals();if($('win').open&&S.ended)showResults(false);
