@@ -124,6 +124,8 @@ details>summary h2{margin:0}
 .lb .nm{font-weight:700;overflow-wrap:anywhere}
 .lb .nm small{display:block;font-weight:400;font-size:13px;color:var(--soft)}
 .lb .s{font:900 24px Merriweather,serif}
+.tth{font:700 17px Merriweather,serif;color:var(--teal);margin:18px 0 8px}
+.tth small{font:italic 400 13px Merriweather,serif;color:var(--soft)}
 .empty{color:var(--soft);font-style:italic;font-size:15px}
 
 .tin{width:100%;min-height:48px;border:3px solid var(--navy);border-radius:12px;padding:8px 12px;background:#fff;color:#1d2a3a;font-size:16px}
@@ -195,17 +197,18 @@ header{padding:16px 16px 14px}
   <button class="fpt" id="fpt" type="button" aria-pressed="false"><i>1</i><span id="fptt">I took the first player tile<small>Tap if you took it from the centre this round</small></span></button>
  </section>
 
+ <section class="card">
+  <h2>Leaderboard</h2>
+  <ol class="lb" id="lb"></ol>
+  <div id="ttbox" hidden><p class="tth">Table totals <small id="ttn"></small></p><ol class="lb" id="tt"></ol></div>
+  <p class="empty" id="lbmsg"></p>
+  <button class="link" id="gleave" type="button" hidden>Leave this table</button>
+ </section>
+
  <section class="card" id="boncard">
   <h2>Bonuses so far</h2>
   <div class="bon" id="bon"></div>
   <div class="chips" id="chips"></div>
- </section>
-
- <section class="card">
-  <h2>Leaderboard</h2>
-  <ol class="lb" id="lb"></ol>
-  <p class="empty" id="lbmsg"></p>
-  <button class="link" id="gleave" type="button" hidden>Leave this table</button>
  </section>
  <div class="foot"></div>
 
@@ -237,6 +240,8 @@ header{padding:16px 16px 14px}
   <div class="row" style="margin-top:8px"><button class="btn" id="end" type="button">End game</button><button class="btn" id="new" type="button">New game</button></div>
   <div id="resetwrap"><div class="row" style="margin-top:10px"><button class="btn danger" id="resetall" type="button">Reset all scores</button><button class="btn" id="undoreset" type="button" hidden>Undo reset</button></div>
   <p class="hint" style="margin:6px 0 0">Clears every player’s wall and score at your table and starts a new game for everyone.</p></div>
+  <div id="retirewrap"><div class="row" style="margin-top:10px"><button class="btn" id="retire" type="button">Retire table</button></div>
+  <p class="hint" style="margin:6px 0 0">Table totals add up every finished game until you retire the table. Retiring clears everyone’s totals.</p></div>
  </section>
 
  <section class="card">
@@ -426,7 +431,7 @@ function render(){
  $('navlink').href='#setup';
  $('back').href=S.table?'#t-'+S.table:'#play';
  $('undoreset').hidden=!(S.prev&&!S.rounds.length);
- $('boncard').hidden=!!S.ended;$('resetwrap').hidden=!S.table&&$('undoreset').hidden;
+ $('boncard').hidden=!!S.ended;$('resetwrap').hidden=!S.table&&$('undoreset').hidden;$('retirewrap').hidden=!(S.table&&S.host);
  save();share();renderTable();navVis();checkWinner();
 }
 
@@ -546,15 +551,18 @@ async function p2pRooms(){
 }
 const roomP=(async()=>{try{return P2P?await p2pRooms():await window.claude.use?.('room')}catch(e){return null}})();
 const NOROOM=P2P?'Couldn’t start the live leaderboard, so each player keeps their own score for now. Check your internet connection, then reload the page.':'The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.';
-function me(){const b=bonus(S.wall);return {n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended,gm:S.host&&S.table?1:0,v:S.variant?1:0,rs:S.host&&S.table?(S.rs||0):0,x:rowRound(S.wall),g:S.g,l:S.l||0,mk:S.rounds.reduce((a,x)=>x.marker&&x.n<31?a|(1<<x.n):a,0)}}
+function me(){const b=bonus(S.wall);return {n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended,gm:S.host&&S.table?1:0,v:S.variant?1:0,rs:S.host&&S.table?(S.rs||0):0,x:rowRound(S.wall),g:S.g,l:S.l||0,tt:myTotals(),rt:S.host&&S.table?(S.rt||0):0,mk:S.rounds.reduce((a,x)=>x.marker&&x.n<31?a|(1<<x.n):a,0)}}
 // players follow the game master's wall (coloured or grey); a game already under way keeps its wall
 function applyGM(){
  if(!isGuest())return;
  const gm=peers.find(p=>p&&p.presence&&p.presence.gm===1);if(!gm)return;
  const rs=+gm.presence.rs||0;
+ const rt=+gm.presence.rt||0;
+ if(S.rtT!==S.table){S.rtT=S.table;S.rtV=rt;save()}
+ else if(rt!==S.rtV){S.rtV=rt;S.tt=null;save();queueRender();toast('The game master retired the table: totals cleared')}
  if(S.rsT!==S.table){S.rsT=S.table;S.rsV=rs;save()}
  else if(rs!==S.rsV&&S.prev&&S.prev.rsT===S.table&&rs===S.prev.rsV){S=Object.assign(blank(),S.prev);S.rsT=S.table;S.rsV=rs;applyGM.told=0;render();toast('The game master undid the reset: scores restored');return}
- else if(rs!==S.rsV){const prev={...S};delete prev.prev;const keep={name:S.name,table:S.table,host:S.host,variant:gm.presence.v===1,rsT:S.table,rsV:rs,prev};S=blank();Object.assign(S,keep);applyGM.told=0;render();scrollTo({top:0,behavior:'smooth'});toast('The game master reset all scores: new game');return}
+ else if(rs!==S.rsV){const prev={...S};delete prev.prev;recordGame();const keep={name:S.name,table:S.table,host:S.host,variant:gm.presence.v===1,rsT:S.table,rsV:rs,prev,...carryTT()};S=blank();Object.assign(S,keep);applyGM.told=0;render();scrollTo({top:0,behavior:'smooth'});toast('The game master reset all scores: new game');return}
  const v=gm.presence.v===1;if(v===S.variant){applyGM.told=0;return}
  if(S.rounds.length){if(!applyGM.told){applyGM.told=1;toast('The game master changed the wall: it applies from your next game')}return}
  S.variant=v;S.pending=[];applyGM.told=0;render();toast(v?'Grey wall variant: set by the game master':'Coloured wall: set by the game master');
@@ -570,7 +578,7 @@ function queueRender(){if(!rq){rq=1;setTimeout(()=>{rq=0;render()},0)}}
 function others(){
  return peers.filter(p=>p.kind==='viewer'&&!p.sameTab&&!p.isMe&&p.presence&&typeof p.presence.n==='string').map(p=>{
   const v=p.presence,l=v.l&&typeof v.l==='object'?v.l:null;
-  return {me:false,n:v.n.trim().slice(0,20)||'Player',s:num(v.s),rd:num(v.rd),h:num(v.h),f:!!v.f,x:num(v.x),mk:num(v.mk),g:'g' in v?num(v.g):1,l:l?{g:num(l.g),s:num(l.s),h:num(l.h),x:num(l.x)}:null};
+  return {me:false,n:v.n.trim().slice(0,20)||'Player',s:num(v.s),rd:num(v.rd),h:num(v.h),f:!!v.f,x:num(v.x),mk:num(v.mk),tt:v.tt&&typeof v.tt==='object'?{p:num(v.tt.p),c:num(v.tt.c),w:num(v.tt.w)}:null,g:'g' in v?num(v.g):1,l:l?{g:num(l.g),s:num(l.s),h:num(l.h),x:num(l.x)}:null};
  });
 }
 // everyone in my current game: me, players on the same game number, and players who have already
@@ -615,6 +623,7 @@ function checkWinner(){
  if(tg.some(p=>!p.f))return;
  if(tg.length===1&&S.table){const wait=(S.ended.at||0)+5000-Date.now();if(wait>0){clearTimeout(winTimer);winTimer=setTimeout(queueRender,wait+50);return}}
  const {order,winners}=standings(tg);
+ const won=order.length>1&&winners.some(p=>p.me)?S.ended.at:0;if(S.won!==won){S.won=won;save();queueRender()}
  const sig=S.g+'|'+order.map(p=>`${key(p)}:${p.s}:${p.h}`).join(',');
  if(sig===S.ann||order.length<S.annN)return;
  S.ann=sig;S.annN=order.length;save();
@@ -658,9 +667,9 @@ function finalWho(){
 // A new game keeps my last result for anyone still finishing it, and joins the table's newest game if
 // someone has already started one. join=true: take whatever game the table is playing.
 function newGame(join){
- const {name,variant,table,host,rs,rsT,rsV}=S,oldG=S.g,last=!join&&S.ended?{g:S.g,s:S.ended.total,h:S.ended.rows,x:rowRound(S.wall)}:null;
+ recordGame();const tt=carryTT(),{name,variant,table,host,rs,rsT,rsV}=S,oldG=S.g,last=!join&&S.ended?{g:S.g,s:S.ended.total,h:S.ended.rows,x:rowRound(S.wall)}:null;
  const top=Math.max(0,...others().map(p=>p.g));
- S=blank();Object.assign(S,{name,variant,table,host,rs,rsT,rsV,g:join?0:top>oldG?top:oldG+1,l:last});
+ S=blank();Object.assign(S,tt,{name,variant,table,host,rs,rsT,rsV,g:join?0:top>oldG?top:oldG+1,l:last});
  closeWin();
 }
 // a short fanfare made with Web Audio (no sound file); phones only allow sound after a tap on the page
@@ -682,8 +691,29 @@ function share(){
  if(!R)return;const p=me(),j=JSON.stringify(p);if(j===lastP)return;lastP=j;
  R.presence(p).catch(()=>{});
 }
+// Table totals: my finished games at this table, kept across new games until the game master
+// retires the table. The current game counts once it has ended.
+const ttList=()=>S.table&&S.tt&&S.tt.t===S.table?S.tt.gs:[];
+const carryTT=()=>({tt:S.tt||null,rt:S.rt||0,rtT:S.rtT,rtV:S.rtV});
+function recordGame(){
+ if(!S.ended||!S.table)return;const id=S.ended.at||1;
+ S.tt={t:S.table,gs:[...ttList().filter(x=>x.id!==id),{id,s:S.ended.total,w:S.won&&S.won===id?1:0}]};
+}
+function myTotals(){
+ const gs=ttList(),id=S.ended&&(S.ended.at||1),a=[...gs];
+ if(S.ended&&S.table&&!gs.some(x=>x.id===id))a.push({s:S.ended.total,w:S.won&&S.won===id?1:0});
+ return {p:a.reduce((t,x)=>t+x.s,0),c:a.length,w:a.reduce((t,x)=>t+x.w,0)};
+}
+function renderTotals(){
+ const list=[{me:true,n:S.name||'You',...myTotals()},...others().filter(p=>p.tt&&p.tt.c).map(p=>({me:false,n:p.n,...p.tt}))].filter(x=>x.c>0);
+ const show=!!S.table&&list.length>0;$('ttbox').hidden=!show;if(!show)return;
+ list.sort((a,b)=>b.p-a.p||b.w-a.w||String(a.n).localeCompare(String(b.n)));
+ const g=Math.max(...list.map(x=>x.c));$('ttn').textContent=`· ${g} game${g===1?'':'s'}`;
+ const rank=x=>1+list.filter(y=>y.p>x.p||(y.p===x.p&&y.w>x.w)).length;
+ $('tt').innerHTML=list.map(x=>`<li class="${x.me?'me':''} ${list.length>1&&rank(x)===1?'lead':''}"><span class="pl">${rank(x)}</span><span class="nm">${esc(x.n)}${x.me&&S.name?' (you)':''}<small>${x.c} game${x.c===1?'':'s'} · ${x.w} win${x.w===1?'':'s'}</small></span><span class="s">${x.p}</span></li>`).join('');
+}
 function renderTable(){
- applyGM();
+ applyGM();renderTotals();
  // players in my game are ranked; anyone on another game is listed after them
  const m=me(),list=[{me:true,n:S.name,s:m.s,rd:m.rd,h:m.h,f:m.f,same:true},...others().map(p=>({...p,same:p.g===S.g}))];
  list.sort((a,b)=>(b.same-a.same)||b.s-a.s||b.h-a.h);
@@ -766,13 +796,18 @@ $('resetall').addEventListener('click',async()=>{
  const msg=S.table?`Clears every player’s wall and score at table “${S.table}” and starts a new game for everyone.`:'Clears your wall and score. You’re not at a table, so only your score is reset.';
  if(!await ask('Reset all scores?',msg,'Reset'))return;
  const prev={...S};delete prev.prev;
- const keep={name:S.name,table:S.table,host:S.host,variant:S.variant,rs:Date.now(),prev};S=blank();Object.assign(S,keep);render();toast(S.table?'All scores reset: new game for everyone':'Scores reset');
+ recordGame();const keep={name:S.name,table:S.table,host:S.host,variant:S.variant,rs:Date.now(),prev,...carryTT()};S=blank();Object.assign(S,keep);render();toast(S.table?'All scores reset: new game for everyone':'Scores reset');
 });
 
 $('undoreset').addEventListener('click',async()=>{
  if(!S.prev)return;
  if(!await ask('Undo the reset?',S.table?'Everyone’s walls and scores go back to how they were before the reset. Anything scored since is lost.':'Your wall and score go back to how they were before the reset.','Undo reset'))return;
  S=Object.assign(blank(),S.prev);render();toast(S.table?'Reset undone: scores restored for everyone':'Reset undone');
+});
+
+$('retire').addEventListener('click',async()=>{
+ if(!await ask(`Retire table “${S.table}”?`,'Clears everyone’s table totals (points, games and wins). The current game and scores are kept.','Retire table'))return;
+ S.rt=Date.now();S.tt=null;render();toast('Table retired: totals cleared');
 });
 
 // ---------- views (hash routes) ----------
