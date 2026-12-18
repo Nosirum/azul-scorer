@@ -123,6 +123,7 @@ details>summary h2{margin:0}
 .lb .nm{font-weight:700;overflow-wrap:anywhere}
 .lb .nm small{display:block;font-weight:400;font-size:13px;color:var(--soft)}
 .lb .s{font:900 24px Merriweather,serif}
+.lbr{font:italic 400 15px Merriweather,serif;color:var(--soft)}
 .tth{font:700 17px Merriweather,serif;color:var(--teal);margin:18px 0 8px}
 .tth small{font:italic 400 13px Merriweather,serif;color:var(--soft)}
 .empty{color:var(--soft);font-style:italic;font-size:15px}
@@ -202,7 +203,7 @@ header{padding:16px 16px 14px}
  </section>
 
  <section class="card">
-  <h2>Leaderboard</h2>
+  <h2>Leaderboard <small class="lbr" id="lbr"></small></h2>
   <ol class="lb" id="lb"></ol>
   <div id="ttbox" hidden><p class="tth">Table totals <small id="ttn"></small></p><ol class="lb" id="tt"></ol></div>
   <p class="empty" id="lbmsg"></p>
@@ -795,7 +796,10 @@ function renderTable(){
  const m=me(),list=[{me:true,on:true,n:S.name,s:m.s,rd:m.rd,h:m.h,f:m.f,same:true},...others().filter(p=>p.on||p.g<=S.g).map(p=>p.on||p.g===S.g?{...p,same:p.g===S.g}:{...p,s:0,rd:0,h:0,f:false,same:true,behind:true})];
  list.sort((a,b)=>(b.same-a.same)||b.s-a.s||b.h-a.h);
  const cur=list.filter(x=>x.same),top=cur[0],multi=list.length>1;
- $('lb').innerHTML=list.map(x=>`<li class="${x.me?'me':''} ${x.on?'':'off'} ${cur.length>1&&x.same&&x.s===top.s&&x.h===top.h?'lead':''}"><span class="pl">${x.same?cur.indexOf(x)+1:'–'}</span><span class="nm">${x.me&&!x.n?'You':esc(x.n)+(x.me?' (you)':'')}<small>${x.behind?'💤 phone asleep · joins this game when it wakes':`${x.on?'':'💤 phone asleep · '}${!x.same?(x.g>S.g?'started a new game':'still on an earlier game'):x.f?'final score':x.rd+' round'+(x.rd===1?'':'s')+' scored'} · ${x.h} row${x.h===1?'':'s'}`}</small></span><span class="s">${x.s}</span></li>`).join('');
+ // the round the table is on: the lowest round still to be scored by anyone in this game
+ const tg=tableGame(),open=tg.filter(p=>!p.f),tr=open.length?Math.min(...open.map(p=>p.rd))+1:0;
+ $('lbr').textContent=!tg.some(p=>p.rd||p.f)?'· round 1':!open.length?'· game over':S.fr&&tr>=S.fr?`· final round ${S.fr}`:`· round ${tr}`;
+ $('lb').innerHTML=list.map(x=>`<li class="${x.me?'me':''} ${x.on?'':'off'} ${cur.length>1&&x.same&&x.s===top.s&&x.h===top.h?'lead':''}"><span class="pl">${x.same?cur.indexOf(x)+1:'–'}</span><span class="nm">${x.me&&!x.n?'You':esc(x.n)+(x.me?' (you)':'')}<small>${x.behind?'💤 phone asleep · joins this game when it wakes':`${x.on?'':'💤 phone asleep · '}${!x.same?(x.g>S.g?'started a new game':'still on an earlier game'):x.f?'final score':x.rd?`Round ${x.rd} scored`:'No rounds scored yet'} · ${x.h} row${x.h===1?'':'s'}`}</small></span><span class="s">${x.s}</span></li>`).join('');
  const msg=$('lbmsg');
  if(R){msg.textContent=multi?`Table “${S.table}”. Ties go to the most complete rows, then the win is shared.`:`Table “${S.table}”: waiting for other players to join.${P2P?' They need this page open, ideally on the same Wi-Fi as you.':''}`;}
  else if(!joining&&!S.table){msg.innerHTML='Not at a table yet. <a href="#setup">Start one and invite players</a>.'}
