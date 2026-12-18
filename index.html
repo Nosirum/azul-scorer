@@ -555,7 +555,7 @@ async function p2pRooms(){
 const roomP=(async()=>{try{return P2P?await p2pRooms():await window.claude.use?.('room')}catch(e){return null}})();
 const NOROOM=P2P?'Couldn’t start the live leaderboard, so each player keeps their own score for now. Check your internet connection, then reload the page.':'The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.';
 let moving='',leaving=0;
-function me(){const b=bonus(S.wall);return {id:PID,t:S.table,...(moving?{mv:moving}:{}),...(leaving?{bye:1}:{}),n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended,gm:S.host&&S.table?1:0,v:S.variant?1:0,rs:S.host&&S.table?(S.rs||0):0,x:rowRound(S.wall),g:S.g,l:S.l||0,tt:myTotals(),rt:S.host&&S.table?(S.rt||0):0,mk:S.rounds.reduce((a,x)=>x.marker&&x.n<31?a|(1<<x.n):a,0)}}
+function me(){const b=bonus(S.wall);return {id:PID,t:S.table,tr:S.tr||0,...(moving?{mv:moving}:{}),...(leaving?{bye:1}:{}),n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended,gm:S.host&&S.table?1:0,v:S.variant?1:0,rs:S.host&&S.table?(S.rs||0):0,x:rowRound(S.wall),g:S.g,l:S.l||0,tt:myTotals(),rt:S.host&&S.table?(S.rt||0):0,mk:S.rounds.reduce((a,x)=>x.marker&&x.n<31?a|(1<<x.n):a,0)}}
 // players follow the game master's wall (coloured or grey); a game already under way keeps its wall
 function applyGM(){
  if(!isGuest())return;
@@ -586,7 +586,7 @@ function queueRender(){if(!rq){rq=1;setTimeout(()=>{rq=0;render()},0)}}
 // the other players, from what their phones share (untrusted, so cleaned up here)
 function cleanP(v){
   const l=v.l&&typeof v.l==='object'?v.l:null,n=v.n.trim().slice(0,20)||'Player';
-  return {me:false,id:typeof v.id==='string'&&v.id?v.id.slice(0,16):'n:'+n,n,s:num(v.s),rd:num(v.rd),h:num(v.h),f:!!v.f,x:num(v.x),mk:num(v.mk),tt:v.tt&&typeof v.tt==='object'?{p:num(v.tt.p),c:num(v.tt.c),w:num(v.tt.w)}:null,g:'g' in v?num(v.g):1,l:l?{g:num(l.g),s:num(l.s),h:num(l.h),x:num(l.x)}:null};
+  return {me:false,id:typeof v.id==='string'&&v.id?v.id.slice(0,16):'n:'+n,tr:num(v.tr),n,s:num(v.s),rd:num(v.rd),h:num(v.h),f:!!v.f,x:num(v.x),mk:num(v.mk),tt:v.tt&&typeof v.tt==='object'?{p:num(v.tt.p),c:num(v.tt.c),w:num(v.tt.w)}:null,g:'g' in v?num(v.g):1,l:l?{g:num(l.g),s:num(l.s),h:num(l.h),x:num(l.x)}:null};
 }
 // Every player seen at this table is remembered on this phone (and survives a reload), so a phone that
 // goes to sleep or loses its connection stays on the leaderboard with its last score until it's back.
@@ -596,12 +596,12 @@ try{const j=JSON.parse(localStorage.getItem('azul-roster'));if(j&&j.p&&typeof j.
 function saveRos(){try{localStorage.setItem('azul-roster',JSON.stringify(ROS))}catch(e){}}
 function updateRoster(){
  if(ROS.t!==S.table)ROS={t:S.table,p:{}};
- const on=new Set(),now=Date.now(),fresh=[];
+ const on=new Set(),now=Date.now(),fresh=[],gone=[];
  if(S.table)for(const p of peers){
   if(!(p&&p.kind==='viewer'&&!p.sameTab&&!p.isMe&&p.presence&&typeof p.presence.n==='string'))continue;
   if(typeof p.presence.t==='string'&&p.presence.t!==S.table)continue;   // still on the previous table
   const c=cleanP(p.presence);if(c.id===PID)continue;
-  if(p.presence.bye){delete ROS.p[c.id];continue}             // left the table on purpose
+  if(p.presence.bye){if(ROS.p[c.id])gone.push(c.n);delete ROS.p[c.id];continue}   // left the table on purpose
   if(!ROS.p[c.id]&&now-joinedAt>4000)fresh.push(c.n);
   ROS.p[c.id]={...c,seen:now};on.add(c.id);
  }
@@ -609,6 +609,14 @@ function updateRoster(){
  for(const [k,o] of Object.entries(ROS.p))if(!on.has(k)&&[...on].some(i=>ROS.p[i].n===o.n))delete ROS.p[k];
  ONLINE=on;saveRos();
  if(fresh.length)toast(`${listNames(fresh)} joined the table`);
+ if(gone.length)newRound(gone);
+}
+// A new table round: someone left, so the players who stay start a new game and the table totals
+// start again. Every phone does this when it sees the goodbye; a phone that was asleep catches up
+// from the others' round stamp (tr).
+function newRound(gone){
+ newGame();S.tt=null;S.tr=Date.now();save();
+ scrollTo({top:0,behavior:'smooth'});toast(`${listNames(gone)} left the table: new table round`);
 }
 function others(){
  if(ROS.t!==S.table||!S.table)return [];
@@ -677,7 +685,7 @@ function showResults(sound,order,winners){
 // wins at this table so far (from the table totals), shown under each name in the results
 function winsTxt(x){
  if(!S.table)return '';
- const t=x.me?myTotals():(others().find(o=>o.n===x.n)||{}).tt;
+ const o=others().find(o=>o.n===x.n&&o.tr===(S.tr||0)),t=x.me?myTotals():o&&o.tt;
  return t&&t.c?` · ${t.w} win${t.w===1?'':'s'} in ${t.c} game${t.c===1?'':'s'}`:'';
 }
 function closeWin(){if($('win').open)$('win').close()}
@@ -733,7 +741,7 @@ function share(){
 // Table totals: my finished games at this table, kept across new games until the game master
 // retires the table. The current game counts once it has ended.
 const ttList=()=>S.table&&S.tt&&S.tt.t===S.table?S.tt.gs:[];
-const carryTT=()=>({tt:S.tt||null,rt:S.rt||0,rtT:S.rtT,rtV:S.rtV});
+const carryTT=()=>({tt:S.tt||null,rt:S.rt||0,rtT:S.rtT,rtV:S.rtV,tr:S.tr||0});
 function recordGame(){
  if(!S.ended||!S.table)return;const id=S.ended.at||1;
  const {order,winners}=standings(tableGame());
@@ -747,7 +755,7 @@ function myTotals(){
 }
 // everyone's table totals, best first; rank is shared on equal points and wins
 function totalsList(){
- const list=[{me:true,n:S.name||'You',...myTotals()},...others().filter(p=>p.tt&&p.tt.c).map(p=>({me:false,n:p.n,...p.tt}))].filter(x=>x.c>0);
+ const list=[{me:true,n:S.name||'You',...myTotals()},...others().filter(p=>p.tt&&p.tt.c&&p.tr===(S.tr||0)).map(p=>({me:false,n:p.n,...p.tt}))].filter(x=>x.c>0);
  list.sort((a,b)=>b.p-a.p||b.w-a.w||String(a.n).localeCompare(String(b.n)));
  list.forEach(x=>x.rank=1+list.filter(y=>y.p>x.p||(y.p===x.p&&y.w>x.w)).length);
  return S.table?list:[];
@@ -769,7 +777,11 @@ function syncGame(){
  if(!S.table||!S.g)return false;
  const gm=peers.find(p=>p&&p.presence&&p.presence.gm===1);
  if(isGuest()&&gm&&S.rsT===S.table&&(+gm.presence.rs||0)!==S.rsV)return false;   // a reset is on its way
- const os=others(),top=Math.max(0,...os.map(p=>p.g));
+ const os=others(),top=Math.max(0,...os.map(p=>p.g)),trTop=Math.max(0,...os.filter(p=>p.on).map(p=>p.tr));
+ if(trTop>(S.tr||0)){                     // a new table round started while this phone was away
+  if(top>S.g)newGame(top);
+  const quiet=Date.now()-(S.tr||0)<60000;S.tt=null;S.tr=trTop;save();if(!quiet)toast('A player left the table: new table round');return true;
+ }
  if(top<=S.g)return false;
  const who=os.find(p=>p.g===top);
  newGame(top);toast(`${who?who.n:'Someone'} started a new game`);scrollTo({top:0,behavior:'smooth'});
@@ -780,10 +792,10 @@ function dropAsleep(){for(const k of Object.keys(ROS.p))if(!ONLINE.has(k))delete
 function renderTable(){
  applyGM();if(syncGame()){queueRender();return}renderTotals();if($('win').open&&S.ended)showResults(false);
  // players in my game are ranked; anyone on another game is listed after them
- const m=me(),list=[{me:true,on:true,n:S.name,s:m.s,rd:m.rd,h:m.h,f:m.f,same:true},...others().filter(p=>p.on||p.g===S.g).map(p=>({...p,same:p.g===S.g}))];
+ const m=me(),list=[{me:true,on:true,n:S.name,s:m.s,rd:m.rd,h:m.h,f:m.f,same:true},...others().filter(p=>p.on||p.g<=S.g).map(p=>p.on||p.g===S.g?{...p,same:p.g===S.g}:{...p,s:0,rd:0,h:0,f:false,same:true,behind:true})];
  list.sort((a,b)=>(b.same-a.same)||b.s-a.s||b.h-a.h);
  const cur=list.filter(x=>x.same),top=cur[0],multi=list.length>1;
- $('lb').innerHTML=list.map(x=>`<li class="${x.me?'me':''} ${x.on?'':'off'} ${cur.length>1&&x.same&&x.s===top.s&&x.h===top.h?'lead':''}"><span class="pl">${x.same?cur.indexOf(x)+1:'–'}</span><span class="nm">${x.me&&!x.n?'You':esc(x.n)+(x.me?' (you)':'')}<small>${x.on?'':'💤 phone asleep · '}${!x.same?(x.g>S.g?'started a new game':'still on an earlier game'):x.f?'final score':x.rd+' round'+(x.rd===1?'':'s')+' scored'} · ${x.h} row${x.h===1?'':'s'}</small></span><span class="s">${x.s}</span></li>`).join('');
+ $('lb').innerHTML=list.map(x=>`<li class="${x.me?'me':''} ${x.on?'':'off'} ${cur.length>1&&x.same&&x.s===top.s&&x.h===top.h?'lead':''}"><span class="pl">${x.same?cur.indexOf(x)+1:'–'}</span><span class="nm">${x.me&&!x.n?'You':esc(x.n)+(x.me?' (you)':'')}<small>${x.behind?'💤 phone asleep · joins this game when it wakes':`${x.on?'':'💤 phone asleep · '}${!x.same?(x.g>S.g?'started a new game':'still on an earlier game'):x.f?'final score':x.rd+' round'+(x.rd===1?'':'s')+' scored'} · ${x.h} row${x.h===1?'':'s'}`}</small></span><span class="s">${x.s}</span></li>`).join('');
  const msg=$('lbmsg');
  if(R){msg.textContent=multi?`Table “${S.table}”. Ties go to the most complete rows, then the win is shared.`:`Table “${S.table}”: waiting for other players to join.${P2P?' They need this page open, ideally on the same Wi-Fi as you.':''}`;}
  else if(!joining&&!S.table){msg.innerHTML='Not at a table yet. <a href="#setup">Start one and invite players</a>.'}
@@ -852,7 +864,7 @@ $('qrcopy').addEventListener('click',()=>{
 const isGuest=()=>!!(S.table&&!S.host);
 function navVis(){$('navlink').parentElement.hidden=location.hash==='#setup'||isGuest();$('gleave').hidden=!isGuest()}
 $('gleave').addEventListener('click',async()=>{
- if(!await ask('Leave this table?','You keep your score but drop off the leaderboard and the table totals.','Leave'))return;
+ if(!await ask('Leave this table?','You drop off the leaderboard. The others start a new table round: a new game, with the table totals starting again.','Leave'))return;
  leaving=1;share();await new Promise(r=>setTimeout(r,600));leaving=0;
  const old=R;R=null;peers=[];ONLINE=new Set();joining=null;if(old)old.leave().catch(()=>{});
  S.table='';S.host=false;save();if(/^#t-/.test(location.hash))location.hash='play';render();
