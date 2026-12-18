@@ -611,12 +611,12 @@ function updateRoster(){
  if(fresh.length)toast(`${listNames(fresh)} joined the table`);
  if(gone.length)newRound(gone);
 }
-// A new table round: someone left, so the players who stay start a new game and the table totals
-// start again. Every phone does this when it sees the goodbye; a phone that was asleep catches up
-// from the others' round stamp (tr).
+// Someone left, so the players who stay start a new game (their finished games stay in the table
+// totals). Every phone does this when it sees the goodbye; a phone that was asleep catches up from
+// the others' game number when it wakes.
 function newRound(gone){
- newGame();S.tt=null;S.tr=Date.now();save();
- scrollTo({top:0,behavior:'smooth'});toast(`${listNames(gone)} left the table: new table round`);
+ newGame();save();
+ scrollTo({top:0,behavior:'smooth'});toast(`${listNames(gone)} left the table: new game`);
 }
 function others(){
  if(ROS.t!==S.table||!S.table)return [];
@@ -864,7 +864,7 @@ $('qrcopy').addEventListener('click',()=>{
 const isGuest=()=>!!(S.table&&!S.host);
 function navVis(){$('navlink').parentElement.hidden=location.hash==='#setup'||isGuest();$('gleave').hidden=!isGuest()}
 $('gleave').addEventListener('click',async()=>{
- if(!await ask('Leave this table?','You drop off the leaderboard. The others start a new table round: a new game, with the table totals starting again.','Leave'))return;
+ if(!await ask('Leave this table?','You drop off the leaderboard and the table totals. The others start a new game; their totals are kept.','Leave'))return;
  leaving=1;share();await new Promise(r=>setTimeout(r,600));leaving=0;
  const old=R;R=null;peers=[];ONLINE=new Set();joining=null;if(old)old.leave().catch(()=>{});
  S.table='';S.host=false;save();if(/^#t-/.test(location.hash))location.hash='play';render();
