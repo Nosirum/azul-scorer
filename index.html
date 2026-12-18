@@ -123,6 +123,7 @@ details>summary h2{margin:0}
 .lb .nm{font-weight:700;overflow-wrap:anywhere}
 .lb .nm small{display:block;font-weight:400;font-size:13px;color:var(--soft)}
 .lb .s{font:900 24px Merriweather,serif}
+.winr{margin:0;font:700 13px Merriweather,serif;letter-spacing:.08em;text-transform:uppercase;color:var(--teal)}
 .lbr{font:italic 400 15px Merriweather,serif;color:var(--soft)}
 .tth{font:700 17px Merriweather,serif;color:var(--teal);margin:18px 0 8px}
 .tth small{font:italic 400 13px Merriweather,serif;color:var(--soft)}
@@ -271,7 +272,7 @@ header{padding:16px 16px 14px}
 
 <dialog id="dlg"><h2 id="dt"></h2><p class="hint" id="dm"></p><div id="dx"></div><div class="row"><button class="btn" id="dno" type="button">Cancel</button><button class="btn main" id="dyes" type="button">OK</button></div></dialog>
 <dialog id="wel"><h2 id="welt">Join the table</h2><p class="hint">Type your name so the others can see your score.</p><form id="welf"><input class="tin" id="weln" placeholder="Your name" aria-label="Your name" maxlength="20" autocomplete="off" required><label class="tog" id="welnewl"><input type="checkbox" id="welnew"> Start a new game (clears your wall)</label><div class="row"><button class="btn" id="welno" type="button">Not now</button><button class="btn main" type="submit">Join</button></div></form></dialog>
-<dialog id="win" aria-labelledby="wint"><div class="trophy" aria-hidden="true">🏆</div><h2 id="wint"></h2><p class="hint" id="wins"></p><ol class="lb" id="winl"></ol><button class="btn main wide" id="winok" type="button">Close</button></dialog>
+<dialog id="win" aria-labelledby="wint"><div class="trophy" aria-hidden="true">🏆</div><p class="winr" id="winr"></p><h2 id="wint"></h2><p class="hint" id="wins"></p><ol class="lb" id="winl"></ol><button class="btn main wide" id="winok" type="button">Close</button></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 
@@ -678,6 +679,7 @@ function showResults(sound,order,winners){
  if(order.length===1){head='Game over!';sub=`Your final score: ${w.s}`}
  else if(winners.length===1){head=w.me?`You win${S.name?', '+S.name:''}!`:`${w.n} wins!`;sub=`${w.s} points · ${w.h} complete row${w.h===1?'':'s'}`}
  else{head=`It’s a tie! ${listNames(ws.map(p=>p.me?'You':p.n))} share the win`;sub=`${w.s} points and ${w.h} complete row${w.h===1?'':'s'} each`}
+ const rn=S.fr||S.rounds.length;$('winr').textContent=rn?`Game over after round ${rn}`:'Game over';
  $('wint').textContent=head;$('wins').textContent=sub;
  $('winl').innerHTML=order.map((x,i)=>`<li class="${x.me?'me':''} ${winners.includes(x)?'lead':''}"><span class="pl">${i+1}</span><span class="nm">${esc(name(x))}${x.me&&S.name?' (you)':''}<small>${x.h} complete row${x.h===1?'':'s'}${winsTxt(x)}</small></span><span class="s">${x.s}</span></li>`).join('');
  if(!$('win').open)$('win').showModal();
