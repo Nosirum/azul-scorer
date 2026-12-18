@@ -637,9 +637,15 @@ function showResults(sound,order,winners){
  else if(winners.length===1){head=w.me?`You win${S.name?', '+S.name:''}!`:`${w.n} wins!`;sub=`${w.s} points · ${w.h} complete row${w.h===1?'':'s'}`}
  else{head=`It’s a tie! ${listNames(ws.map(p=>p.me?'You':p.n))} share the win`;sub=`${w.s} points and ${w.h} complete row${w.h===1?'':'s'} each`}
  $('wint').textContent=head;$('wins').textContent=sub;
- $('winl').innerHTML=order.map((x,i)=>`<li class="${x.me?'me':''} ${winners.includes(x)?'lead':''}"><span class="pl">${i+1}</span><span class="nm">${esc(name(x))}${x.me&&S.name?' (you)':''}<small>${x.h} complete row${x.h===1?'':'s'}</small></span><span class="s">${x.s}</span></li>`).join('');
+ $('winl').innerHTML=order.map((x,i)=>`<li class="${x.me?'me':''} ${winners.includes(x)?'lead':''}"><span class="pl">${i+1}</span><span class="nm">${esc(name(x))}${x.me&&S.name?' (you)':''}<small>${x.h} complete row${x.h===1?'':'s'}${winsTxt(x)}</small></span><span class="s">${x.s}</span></li>`).join('');
  if(!$('win').open)$('win').showModal();
  if(sound)fanfare();
+}
+// wins at this table so far (from the table totals), shown under each name in the results
+function winsTxt(x){
+ if(!S.table)return '';
+ const t=x.me?myTotals():(others().find(o=>o.n===x.n)||{}).tt;
+ return t&&t.c?` · ${t.w} win${t.w===1?'':'s'} in ${t.c} game${t.c===1?'':'s'}`:'';
 }
 function closeWin(){if($('win').open)$('win').close()}
 // First player tile: from round 2, exactly one player in the game should mark it each round.
@@ -713,7 +719,7 @@ function renderTotals(){
  $('tt').innerHTML=list.map(x=>`<li class="${x.me?'me':''} ${list.length>1&&rank(x)===1?'lead':''}"><span class="pl">${rank(x)}</span><span class="nm">${esc(x.n)}${x.me&&S.name?' (you)':''}<small>${x.c} game${x.c===1?'':'s'} · ${x.w} win${x.w===1?'':'s'}</small></span><span class="s">${x.p}</span></li>`).join('');
 }
 function renderTable(){
- applyGM();renderTotals();
+ applyGM();renderTotals();if($('win').open&&S.ended)showResults(false);
  // players in my game are ranked; anyone on another game is listed after them
  const m=me(),list=[{me:true,n:S.name,s:m.s,rd:m.rd,h:m.h,f:m.f,same:true},...others().map(p=>({...p,same:p.g===S.g}))];
  list.sort((a,b)=>(b.same-a.same)||b.s-a.s||b.h-a.h);
