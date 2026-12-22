@@ -171,7 +171,10 @@ dialog::backdrop{background:#0c1d33b0}
 #name{display:block;max-width:240px;margin:2px auto 0;text-align:center}
 header{padding:16px 16px 14px}
 .head{align-items:center}
-.hacts{display:flex;gap:14px}
+.hacts{display:flex;gap:10px}
+.hacts .ub{flex:1;margin:0 0 10px;min-height:44px;padding:8px 4px;font-size:15px;white-space:nowrap;border-color:var(--gold);background:light-dark(#fff4dc,#2a3a55)}
+.hacts .ub[hidden]{display:none}
+.final .ub{margin:12px 0 0;background:none;color:#fff;border-color:var(--gold)}
 .head .link{min-height:36px;font-size:14px;white-space:nowrap}
 .bar{gap:10px}
 .bar .tot{display:grid;justify-items:center;line-height:1;padding-right:12px;border-right:2px solid #ffffff33}
@@ -202,7 +205,8 @@ header{padding:16px 16px 14px}
  <div id="banner"></div>
 
  <section class="card" id="play">
-  <div class="head"><h2 id="ptitle">Round 1</h2><p class="hint" id="phint">Tap the tiles you moved to your wall</p><span class="hacts"><button class="link" id="redo" type="button" hidden>Redo round 2</button><button class="link" id="undo" type="button" hidden>Undo last round</button></span></div>
+  <div class="head"><h2 id="ptitle">Round 1</h2><p class="hint" id="phint">Tap the tiles you moved to your wall</p></div>
+  <div class="hacts"><button class="btn ub" id="undo" type="button" hidden>↩ Undo last round</button><button class="btn ub" id="redo" type="button" hidden>↪ Redo round 2</button></div>
   <div class="boardwrap">
    <div class="board" id="wall"></div>
    <div class="floor" id="floor"></div>
@@ -419,18 +423,17 @@ function render(){
  $('ptitle').textContent=S.ended?'Your wall':`Round ${rd}`;
  $('phint').hidden=S.rounds.length>0||!!S.ended;
  $('phint').textContent=S.variant?'Grey wall: tap a space, then pick its colour':'Tap the tiles you moved to your wall';
- $('undo').hidden=!S.rounds.length||!!S.ended;
- $('undo').textContent=`Undo round ${S.rounds.length}`;
- const nx=nextRedo();$('redo').hidden=!nx||!!S.ended;if(nx)$('redo').textContent=`Redo round ${nx.n}`;
+ $('undo').hidden=!S.rounds.length;
+ $('undo').textContent=`↩ Undo round ${S.rounds.length}`;
+ const nx=nextRedo();$('redo').hidden=!nx||!!S.ended;if(nx)$('redo').textContent=`↪ Redo round ${nx.n}`;
  // sticky bar
  $('go').hidden=!!S.ended;
  $('bsmall').textContent=S.ended?'Game over':(F&&rd===F?'Final round':`Round ${rd}`)+(floorN()?` · floor ${floorN()}`:'');
  $('bcalc').innerHTML=S.ended?'Bonuses included':`<span class="g">+${pv.gain}</span> <span class="n">−${pv.pen}</span> → ${pv.after}`;
  $('go').textContent=F&&rd===F?'Score final round':'Score round';
- $('undo').disabled=!S.rounds.length||!!S.ended;
  // banner: someone started a new game, or the final round is known
  let ban='';
- if(!S.ended&&F)ban=`<div class="banner"><span>${S.hold?`Game reopened. Fix any round with Undo; the game ends again when you score round ${F}.`:`${esc(listNames(S.frBy.map(k=>k==='#me'?'You':k)))} completed a row, so round ${F} is the final round.${rd===F?' Score it and your bonuses are added automatically.':''}`}</span></div>`;
+ if(!S.ended&&F)ban=`<div class="banner"><span>${S.hold?`Game reopened. Fix any round with Undo; the game ends again when you score round ${F}.`:`${esc(listNames(S.frBy.map((k,i)=>k==='#me'?(i?'you':'You'):k)))} completed a row, so round ${F} is the final round.${rd===F?' Score it and your bonuses are added automatically.':''}`}</span></div>`;
  const mi=markerIssues();
  if(mi.length)ban+=`<div class="banner warn"><span>${esc(mi.join(' '))} Fix it with Undo on the phone that’s wrong.</span></div>`;
  $('banner').innerHTML=ban;
@@ -440,7 +443,7 @@ function render(){
  const f=$('fin');
  if(S.ended){
   const e=S.ended;f.hidden=false;
-  f.innerHTML=`<h2>${S.name?esc(S.name)+'’s final score':'Final score'}</h2><div class="big">${e.total}</div><div class="sum"><span>Score track</span><b>${e.base}</b><span>Rows ${e.rows} × 2</span><b>+${e.rows*2}</b><span>Columns ${e.cols} × 7</span><b>+${e.cols*7}</b><span>Colours ${e.colours} × 10</span><b>+${e.colours*10}</b><span class="t">Total</span><b class="t">${e.total}</b></div>${finalWho()}${finalTotals()}<p class="hint">Tie-break: ${e.rows} complete row${e.rows===1?'':'s'}. <button class="link" id="reopen" type="button" style="color:#fff">Reopen</button></p><button class="btn gold wide" id="again" type="button">New game</button>`;
+  f.innerHTML=`<h2>${S.name?esc(S.name)+'’s final score':'Final score'}</h2><div class="big">${e.total}</div><div class="sum"><span>Score track</span><b>${e.base}</b><span>Rows ${e.rows} × 2</span><b>+${e.rows*2}</b><span>Columns ${e.cols} × 7</span><b>+${e.cols*7}</b><span>Colours ${e.colours} × 10</span><b>+${e.colours*10}</b><span class="t">Total</span><b class="t">${e.total}</b></div>${finalWho()}${S.rounds.length?`<button class="btn ub wide" id="undofin" type="button">↩ Undo round ${S.rounds.length} (fix a mistake)</button>`:''}${finalTotals()}<p class="hint">Tie-break: ${e.rows} complete row${e.rows===1?'':'s'}. <button class="link" id="reopen" type="button" style="color:#fff">Reopen</button></p><button class="btn gold wide" id="again" type="button">New game</button>`;
  }else f.hidden=true;
  $('navlink').href='#setup';
  $('back').href=S.table?'#t-'+S.table:'#play';
@@ -513,14 +516,21 @@ $('redo').addEventListener('click',()=>{
  S.redo.pop();S.pending=x.tiles.map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;
  commitRound();toast(`Round ${x.n} put back: ${S.score} points`);
 });
-$('undo').addEventListener('click',async()=>{
+// Works after the game has ended too, so a mistake in the final round can still be fixed: the game
+// reopens, and ends again (bonuses added) once that round is scored.
+async function undoRound(){
  const x=S.rounds[S.rounds.length-1];if(!x)return;
- if(!await ask(`Undo round ${x.n}?`,'Its tiles come back off your wall so you can enter the round again. It’s kept, so Redo can put it back.','Undo'))return;
- S.rounds.pop();(S.redo=S.redo||[]).push(x);
+ const over=!!S.ended;
+ if(!await ask(`Undo round ${x.n}?`,over?`This reopens your game so you can correct round ${x.n}. Score it again and your bonuses are added again.`:'Its tiles come back off your wall so you can enter the round again. It’s kept, so Redo can put it back.','Undo'))return;
+ if(S.rounds[S.rounds.length-1]!==x)return;   // the game changed while the question was open
+ if(S.ended){S.ended=null;S.ann='';S.annN=0;closeWin()}
+ S.hold=false;S.rounds.pop();(S.redo=S.redo||[]).push(x);
  S.wall.forEach(row=>row.forEach((t,i)=>{if(t&&t.rd===x.n)row[i]=null}));
  S.pending=x.tiles.map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;S.score=x.before;
  render();scrollTo({top:0,behavior:'smooth'});
-});
+}
+$('undo').addEventListener('click',undoRound);
+document.addEventListener('click',e=>{if(e.target.id==='undofin')undoRound()});
 // end-of-game bonuses: +2 per complete row, +7 per complete column, +10 per colour with all 5 tiles
 function endGame(auto){const b=bonus(S.wall);S.pending=[];S.floor=0;S.marker=false;S.ended={base:S.score,rows:b.rows,cols:b.cols,colours:b.colours,total:S.score+b.pts,at:Date.now(),auto:!!auto}}
 function reopen(){S.ended=null;S.hold=true;S.ann='';S.annN=0;closeWin();render()}
