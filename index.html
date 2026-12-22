@@ -123,6 +123,17 @@ details>summary h2{margin:0}
 .mw i.e,.bigw i.e{opacity:.28;filter:saturate(.5)}.mw i.x,.bigw i.x{background:#ffffff1c}
 .bigw{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:8px;margin-top:12px;border-radius:10px;background:var(--board);border:3px solid var(--navy);box-shadow:inset 0 0 0 2px var(--turq)}
 .bigw i{aspect-ratio:1;border-radius:6px}
+.lb li[data-i]{cursor:pointer}
+.ok{color:light-dark(#1f6b3a,#7ddb9c)}.bad{color:light-dark(#b3261e,#ff9d94)}.chg{color:light-dark(#8a5a00,#f2c14e)}
+.verdict{font:900 18px Merriweather,serif;margin:8px 0 0}
+.rounds{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.rounds li{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:start;padding:8px;border:2px solid var(--line);border-radius:10px}
+.rounds .rdn{font-weight:900;color:var(--teal)}
+.rounds .rt{display:flex;flex-wrap:wrap;gap:6px}
+.rounds .ct{display:grid;justify-items:center;gap:2px}.rounds .ct i{width:30px;height:30px;border-radius:5px;background:var(--i) center/cover}
+.rounds small{display:block;font-size:12px;color:var(--soft)}.rounds .fl,.rounds .rt small.chg{flex-basis:100%}
+.rounds small.chg{color:light-dark(#8a5a00,#f2c14e);font-weight:700}
+.rounds .rp{font:900 18px Merriweather,serif;text-align:right}
 .lb li.off{opacity:.62}
 .lb li.me{border-color:var(--turq);box-shadow:inset 0 0 0 1px var(--turq)}
 .lb .pl{font:900 18px "Cinzel Decorative",serif;color:var(--teal);text-align:center}
@@ -374,7 +385,7 @@ document.body.dataset.checks=passed+'/'+results.length;
 const KEY='azul-scorer-v1';
 // g: game number at the table (0 = join whatever the table is playing); l: my last game's result;
 // fr/frBy: the final round and who triggered it; hold: reopened by hand; ann/annN: last winner announcement
-const blank=()=>({v2:1,name:'',variant:false,wall:emptyWall(),pending:[],floor:0,marker:false,rounds:[],score:0,ended:null,table:'',redo:[],g:1,l:null,fr:0,frBy:[],hold:false,ann:'',annN:0});
+const blank=()=>({v2:1,name:'',variant:false,wall:emptyWall(),pending:[],floor:0,marker:false,rounds:[],score:0,ended:null,table:'',redo:[],orig:{},g:1,l:null,fr:0,frBy:[],hold:false,ann:'',annN:0});
 let S=blank();
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -456,7 +467,7 @@ function render(){
 let dres=null;
 function ask(title,msg,ok,extra){
  $('dt').textContent=title;$('dm').textContent=msg;$('dx').innerHTML=extra||'';$('dyes').textContent=ok||'OK';$('dyes').hidden=!ok;$('dno').textContent=extra&&!ok&&!extra.includes('data-col')?'Close':'Cancel';
- $('dlg').showModal();return new Promise(r=>dres=r);
+ $('dlg').showModal();$('dlg').scrollTop=0;return new Promise(r=>dres=r);
 }
 $('dno').addEventListener('click',()=>{$('dlg').close();dres&&dres(null)});
 $('dyes').addEventListener('click',()=>{$('dlg').close();dres&&dres(true)});
@@ -524,7 +535,7 @@ async function undoRound(){
  if(!await ask(`Undo round ${x.n}?`,over?`This reopens your game so you can correct round ${x.n}. Score it again and your bonuses are added again.`:'Its tiles come back off your wall so you can enter the round again. It’s kept, so Redo can put it back.','Undo'))return;
  if(S.rounds[S.rounds.length-1]!==x)return;   // the game changed while the question was open
  if(S.ended){S.ended=null;S.ann='';S.annN=0;closeWin()}
- S.hold=false;S.rounds.pop();(S.redo=S.redo||[]).push(x);
+ S.hold=false;remember(x);S.rounds.pop();(S.redo=S.redo||[]).push(x);
  S.wall.forEach(row=>row.forEach((t,i)=>{if(t&&t.rd===x.n)row[i]=null}));
  S.pending=x.tiles.map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;S.score=x.before;
  render();scrollTo({top:0,behavior:'smooth'});
@@ -571,7 +582,7 @@ async function p2pRooms(){
  return {join:async name=>{
   if(current){const old=current;current=null;await old.leave().catch(()=>{})}
   const r=current=joinRoom({appId:P2P_APP},name);
-  const st=r.makeUserState('player',null,{maxBytes:1024});
+  const st=r.makeUserState('player',null,{maxBytes:4096});
   const self=(await r.getSelf()).userId;
   const nameOf=id=>{const v=st.get(id);return isPresence(v)&&v.n.trim()?v.n.trim().slice(0,20):'A player'};
   let cb=null,lastErr=0;
@@ -591,7 +602,7 @@ const roomP=(async()=>{try{return P2P?await p2pRooms():await window.claude.use?.
 const NOROOM=P2P?'Couldn’t start the live leaderboard, so each player keeps their own score for now. Check your internet connection, then reload the page.':'The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.';
 let moving='',leaving=0;
 const wallStr=w=>w.map(r=>r.map(t=>t?t.c:'.').join('')).join('');
-function me(){const b=bonus(S.wall);return {id:PID,w:S.rounds.length||S.ended?wallStr(S.wall):'',t:S.table,tr:S.tr||0,...(moving?{mv:moving}:{}),...(leaving?{bye:1}:{}),n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended,gm:S.host&&S.table?1:0,v:S.variant?1:0,rs:S.host&&S.table?(S.rs||0):0,x:rowRound(S.wall),g:S.g,l:S.l||0,tt:myTotals(),rt:S.host&&S.table?(S.rt||0):0,mk:S.rounds.reduce((a,x)=>x.marker&&x.n<31?a|(1<<x.n):a,0)}}
+function me(){const b=bonus(S.wall);return {id:PID,hi:histStr(),ch:changedStr(),w:S.rounds.length||S.ended?wallStr(S.wall):'',t:S.table,tr:S.tr||0,...(moving?{mv:moving}:{}),...(leaving?{bye:1}:{}),n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended,gm:S.host&&S.table?1:0,v:S.variant?1:0,rs:S.host&&S.table?(S.rs||0):0,x:rowRound(S.wall),g:S.g,l:S.l||0,tt:myTotals(),rt:S.host&&S.table?(S.rt||0):0,mk:S.rounds.reduce((a,x)=>x.marker&&x.n<31?a|(1<<x.n):a,0)}}
 // players follow the game master's wall (coloured or grey); a game already under way keeps its wall
 function applyGM(){
  if(!isGuest())return;
@@ -622,7 +633,7 @@ function queueRender(){if(!rq){rq=1;setTimeout(()=>{rq=0;render()},0)}}
 // the other players, from what their phones share (untrusted, so cleaned up here)
 function cleanP(v){
   const l=v.l&&typeof v.l==='object'?v.l:null,n=v.n.trim().slice(0,20)||'Player';
-  return {me:false,w:typeof v.w==='string'&&/^[.BYRKW]{25}$/.test(v.w)?v.w:'',id:typeof v.id==='string'&&v.id?v.id.slice(0,16):'n:'+n,tr:num(v.tr),n,s:num(v.s),rd:num(v.rd),h:num(v.h),f:!!v.f,x:num(v.x),mk:num(v.mk),tt:v.tt&&typeof v.tt==='object'?{p:num(v.tt.p),c:num(v.tt.c),w:num(v.tt.w)}:null,g:'g' in v?num(v.g):1,l:l?{g:num(l.g),s:num(l.s),h:num(l.h),x:num(l.x)}:null};
+  return {me:false,hi:typeof v.hi==='string'&&v.hi.length<=900?v.hi:undefined,ch:typeof v.ch==='string'&&v.ch.length<=300?v.ch:'',v:v.v===1,w:typeof v.w==='string'&&/^[.BYRKW]{25}$/.test(v.w)?v.w:'',id:typeof v.id==='string'&&v.id?v.id.slice(0,16):'n:'+n,tr:num(v.tr),n,s:num(v.s),rd:num(v.rd),h:num(v.h),f:!!v.f,x:num(v.x),mk:num(v.mk),tt:v.tt&&typeof v.tt==='object'?{p:num(v.tt.p),c:num(v.tt.c),w:num(v.tt.w)}:null,g:'g' in v?num(v.g):1,l:l?{g:num(l.g),s:num(l.s),h:num(l.h),x:num(l.x)}:null};
 }
 // Every player seen at this table is remembered on this phone (and survives a reload), so a phone that
 // goes to sleep or loses its connection stays on the leaderboard with its last score until it's back.
@@ -715,7 +726,7 @@ function showResults(sound,order,winners){
  else{head=`It’s a tie! ${listNames(ws.map(p=>p.me?'You':p.n))} share the win`;sub=`${w.s} points and ${w.h} complete row${w.h===1?'':'s'} each`}
  const rn=S.fr||S.rounds.length;$('winr').textContent=rn?`Game over after round ${rn}`:'Game over';
  $('wint').textContent=head;$('wins').textContent=sub;
- $('winl').innerHTML=order.map((x,i)=>`<li class="${x.me?'me':''} ${winners.includes(x)?'lead':''}"><span class="pl">${i+1}</span><span class="nm">${esc(name(x))}${x.me&&S.name?' (you)':''}<small>${x.h} complete row${x.h===1?'':'s'}${winsTxt(x)}</small></span><span class="s">${x.s}</span></li>`).join('');
+ $('winl').innerHTML=order.map((x,i)=>`<li class="${x.me?'me':''} ${winners.includes(x)?'lead':''}"><span class="pl">${i+1}</span><span class="nm">${esc(name(x))}${x.me&&S.name?' (you)':''}<small>${x.h} complete row${x.h===1?'':'s'}${winsTxt(x)}${checkTag(x.me?myCheck():x)}</small></span><span class="s">${x.s}</span></li>`).join('');
  if(!$('win').open)$('win').showModal();
  if(sound)fanfare();
 }
@@ -826,14 +837,67 @@ function syncGame(){
 }
 // a retired table forgets players whose phones aren't connected
 function dropAsleep(){for(const k of Object.keys(ROS.p))if(!ONLINE.has(k))delete ROS.p[k];saveRos()}
+// ---------- score check ----------
+// Each phone shares its rounds as text: per round the tiles (row, column, colour), then the floor
+// count and "m" for the first player tile. Other phones replay them under the rules.
+const roundStr=x=>x.tiles.map(t=>`${t.r}${t.c}${t.col}`).sort().join('')+':'+x.floor+(x.marker?'m':'');
+const histStr=()=>S.rounds.map(roundStr).join('/');
+const delta=x=>x.after-x.before;
+function remember(x){S.orig=S.orig||{};if(!S.orig[x.n])S.orig[x.n]={k:roundStr(x),d:delta(x)}}
+function changedStr(){
+ return Object.entries(S.orig||{}).map(([n,o])=>{const x=S.rounds[n-1];return x&&roundStr(x)!==o.k?`${n}:${o.d}:${delta(x)}`:''}).filter(Boolean).join(',');
+}
+const changes=str=>Object.fromEntries(String(str||'').split(',').map(c=>/^(\d{1,2}):(-?\d{1,3}):(-?\d{1,3})$/.exec(c)).filter(Boolean).map(m=>[+m[1],{was:+m[2],now:+m[3]}]));
+// p: {hi, w, v (grey wall), s (claimed score), f (finished), h (claimed rows), rd}
+function recount(p){
+ const wall=emptyWall(),rounds=[],bad=[];let score=0;
+ for(const [i,text] of (p.hi?p.hi.split('/'):[]).entries()){
+  const m=/^((?:[0-4][0-4][BYRKW]){0,5}):([0-7])(m?)$/.exec(text),n=i+1;
+  if(!m){bad.push(`Round ${n} can’t be read.`);break}
+  const tiles=(m[1].match(/.../g)||[]).map(t=>({r:+t[0],c:+t[1],col:t[2]})),rows=new Set(),before=score;
+  for(const t of tiles){
+   const used=[...wall[t.r],...wall.map(r=>r[t.c])].some(x=>x&&x.c===t.col);
+   if(wall[t.r][t.c]||rows.has(t.r)||used||(!p.v&&fixed(t.r,t.c)!==t.col))bad.push(`Round ${n} places a tile the rules don’t allow.`);
+   rows.add(t.r);
+  }
+  const marker=!!m[3],floor=+m[2],r=scoreRound(wall,tiles,floor+(marker?1:0),score);
+  r.tiles.forEach(t=>wall[t.r][t.c]={c:t.col,rd:n});score=r.after;
+  rounds.push({n,tiles:r.tiles,floor:floor+(marker?1:0),marker,gain:r.gain,pen:r.pen,delta:score-before,after:score});
+ }
+ const b=bonus(wall),total=score+(p.f?b.pts:0);
+ if(!bad.length){
+  if(total!==p.s)bad.push(`Their phone shows ${p.s} points, but these rounds add up to ${total}.`);
+  if(p.w&&p.w!==wallStr(wall))bad.push('Their wall doesn’t match these rounds.');
+  if(rounds.length!==p.rd)bad.push('Some rounds are missing.');
+  if(p.h!==b.rows)bad.push('The number of complete rows doesn’t match.');
+ }
+ return {rounds,bad,bonus:b,total,ch:changes(p.ch)};
+}
+// null when there is nothing to check (no rounds yet, or a phone on an older version of the page)
+const checkable=p=>p.hi!==undefined&&(p.hi!==''||p.f);
+function checkTag(p){
+ if(!checkable(p))return '';
+ const c=recount(p),n=Object.keys(c.ch).length;
+ return (c.bad.length?' · <b class="bad">⚠ Doesn’t add up</b>':' · <b class="ok">✓ Verified</b>')+(n?` · <b class="chg">✎ ${n} changed</b>`:'');
+}
+const myCheck=()=>{const m=me();return {me:true,hi:m.hi,ch:m.ch,w:m.w,v:S.variant,s:m.s,f:m.f,h:m.h,rd:m.rd}};
+function showCheck(x){
+ const p=x.me?myCheck():x,name=x.me?'Your':`${x.n}’s`;
+ if(!checkable(p)){ask(`${name} score`,x.me?'Nothing to check yet: score a round first.':'Nothing to check yet. If they have scored, their phone needs the page reloaded.',null,'<span></span>');return}
+ const c=recount(p);
+ const head=c.bad.length?`<p class="verdict bad">⚠ Doesn’t add up</p><p class="hint">${esc([...new Set(c.bad)].join(' '))}</p>`:`<p class="verdict ok">✓ Verified: ${c.total} points</p>`;
+ const rows=c.rounds.map(r=>{const ch=c.ch[r.n];return `<li><span class="rdn">R${r.n}</span><span class="rt">${r.tiles.map(t=>`<span class="ct"><i class="T-${t.col}" aria-label="${CN[t.col]}, row ${t.r+1} column ${t.c+1}"></i><small>${t.r+1}·${t.c+1} +${t.pts}</small></span>`).join('')||'<small>No tiles</small>'}<small class="fl">Floor: ${r.floor} tile${r.floor===1?'':'s'}, −${r.pen}${r.marker?' · first player tile':''}</small>${ch?`<small class="chg">✎ Changed after scoring: was ${ch.was>=0?'+':''}${ch.was}, now ${ch.now>=0?'+':''}${ch.now}</small>`:''}</span><span class="rp">${r.delta>=0?'+':''}${r.delta}<small>${r.after}</small></span></li>`}).join('');
+ const end=p.f?`<li><span class="rdn">End</span><span class="rt"><small class="fl">${c.bonus.rows} rows ×2 · ${c.bonus.cols} columns ×7 · ${c.bonus.colours} colours ×10</small></span><span class="rp">+${c.bonus.pts}<small>${c.total}</small></span></li>`:'';
+ ask(`${name} score check`,'Compare with the real board. Tiles are marked row·column.',null,head+`<div class="bigw">${wallHTML(p.w||'.'.repeat(25))}</div><ol class="rounds">${rows}${end}</ol>`);
+}
 // a wall shared by another phone: 25 letters, row by row ('.' = empty)
 function wallHTML(w){
  return [...w].map((ch,i)=>{const r=i/5|0,c=i%5;return ch!=='.'?`<i class="T-${ch}"></i>`:S.variant?'<i class="x"></i>':`<i class="e T-${fixed(r,c)}"></i>`}).join('');
 }
 let lbList=[];
-$('lb').addEventListener('click',e=>{
- const b=e.target.closest('.mw');if(!b)return;const x=lbList[+b.dataset.i];if(!x)return;
- ask(`${x.n}’s wall`,`${x.s} points · ${x.f?'final score':`round ${x.rd} scored`} · ${x.h} complete row${x.h===1?'':'s'}`,null,`<div class="bigw">${wallHTML(x.w)}</div>`);
+for(const [ev,key] of [['click'],['keydown','Enter']])$('lb').addEventListener(ev,e=>{
+ if(key&&e.key!==key)return;
+ const li=e.target.closest('li[data-i]');if(!li)return;const x=lbList[+li.dataset.i];if(x&&!x.behind&&x.same)showCheck(x);
 });
 function renderTable(){
  applyGM();if(syncGame()){queueRender();return}renderTotals();if($('win').open&&S.ended)showResults(false);
@@ -845,9 +909,9 @@ function renderTable(){
  const tg=tableGame(),open=tg.filter(p=>!p.f),tr=open.length?Math.min(...open.map(p=>p.rd))+1:0;
  $('lbr').textContent=!tg.some(p=>p.rd||p.f)?'· round 1':!open.length?'· game over':S.fr&&tr>=S.fr?`· final round ${S.fr}`:`· round ${tr}`;
  lbList=list;
- $('lb').innerHTML=list.map((x,i)=>`<li class="${x.me?'me':''} ${x.on?'':'off'} ${!x.me&&x.w&&!x.behind&&x.same?'hw':''} ${cur.length>1&&x.same&&x.s===top.s&&x.h===top.h?'lead':''}"><span class="pl">${x.same?cur.indexOf(x)+1:'–'}</span><span class="nm">${x.me&&!x.n?'You':esc(x.n)+(x.me?' (you)':'')}<small>${x.behind?'💤 phone asleep · joins this game when it wakes':`${x.on?'':'💤 phone asleep · '}${!x.same?(x.g>S.g?'started a new game':'still on an earlier game'):x.f?'final score':x.rd?`Round ${x.rd} scored`:'No rounds scored yet'} · ${x.h} row${x.h===1?'':'s'}`}</small></span>${!x.me&&x.w&&!x.behind&&x.same?`<button class="mw" type="button" data-i="${i}" aria-label="Show ${esc(x.n)}’s wall">${wallHTML(x.w)}</button>`:''}<span class="s">${x.s}</span></li>`).join('');
+ $('lb').innerHTML=list.map((x,i)=>`<li ${x.same&&!x.behind?`data-i="${i}" tabindex="0" title="Check the score"`:''} class="${x.me?'me':''} ${x.on?'':'off'} ${!x.me&&x.w&&!x.behind&&x.same?'hw':''} ${cur.length>1&&x.same&&x.s===top.s&&x.h===top.h?'lead':''}"><span class="pl">${x.same?cur.indexOf(x)+1:'–'}</span><span class="nm">${x.me&&!x.n?'You':esc(x.n)+(x.me?' (you)':'')}<small>${x.behind?'💤 phone asleep · joins this game when it wakes':`${x.on?'':'💤 phone asleep · '}${!x.same?(x.g>S.g?'started a new game':'still on an earlier game'):x.f?'final score':x.rd?`Round ${x.rd} scored`:'No rounds scored yet'} · ${x.h} row${x.h===1?'':'s'}${x.same?checkTag(x.me?myCheck():x):''}`}</small></span>${!x.me&&x.w&&!x.behind&&x.same?`<span class="mw" aria-hidden="true">${wallHTML(x.w)}</span>`:''}<span class="s">${x.s}</span></li>`).join('');
  const msg=$('lbmsg');
- if(R){msg.textContent=multi?`Table “${S.table}”. Ties go to the most complete rows, then the win is shared.`:`Table “${S.table}”: waiting for other players to join.${P2P?' They need this page open, ideally on the same Wi-Fi as you.':''}`;}
+ if(R){msg.textContent=multi?`Table “${S.table}”. Tap a player to check their score. Ties go to the most complete rows, then the win is shared.`:`Table “${S.table}”: waiting for other players to join.${P2P?' They need this page open, ideally on the same Wi-Fi as you.':''}`;}
  else if(!joining&&!S.table){msg.innerHTML='Not at a table yet. <a href="#setup">Start one and invite players</a>.'}
  else if(joining&&!R){msg.textContent='Connecting to the table…'}
  else msg.textContent=S.table?`Not connected to table “${S.table}”.`:'Not at a table yet.';
