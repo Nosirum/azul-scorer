@@ -385,7 +385,7 @@ document.body.dataset.checks=passed+'/'+results.length;
 const KEY='azul-scorer-v1';
 // g: game number at the table (0 = join whatever the table is playing); l: my last game's result;
 // fr/frBy: the final round and who triggered it; hold: reopened by hand; ann/annN: last winner announcement
-const blank=()=>({v2:1,name:'',variant:false,wall:emptyWall(),pending:[],floor:0,marker:false,rounds:[],score:0,ended:null,table:'',redo:[],orig:{},g:1,l:null,fr:0,frBy:[],hold:false,ann:'',annN:0});
+const blank=()=>({v2:1,name:'',variant:false,wall:emptyWall(),pending:[],floor:0,marker:false,rounds:[],score:0,ended:null,table:'',redo:[],orig:{},draft:null,g:1,l:null,fr:0,frBy:[],hold:false,ann:'',annN:0});
 let S=blank();
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -450,11 +450,11 @@ function render(){
  $('banner').innerHTML=ban;
  $('bon').innerHTML=`<div><b>${b.rows}</b><span>rows ×2</span></div><div><b>${b.cols}</b><span>columns ×7</span></div><div><b>${b.colours}</b><span>colours ×10</span></div>`;
  $('chips').innerHTML=COLS.map(k=>`<span class="chip ${b.cnt[k]===5?'ok':''}"><i class="T-${k}"></i>${b.cnt[k]}/5</span>`).join('')+`<span class="chip" style="padding-left:9px">Bonus +${b.pts}</span>`;
- $('end').textContent=S.ended?'Reopen game':'End game';
+ $('end').textContent=S.ended?(S.ended.auto?'Undo last round':'Reopen game'):'End game';
  const f=$('fin');
  if(S.ended){
   const e=S.ended;f.hidden=false;
-  f.innerHTML=`<h2>${S.name?esc(S.name)+'’s final score':'Final score'}</h2><div class="big">${e.total}</div><div class="sum"><span>Score track</span><b>${e.base}</b><span>Rows ${e.rows} × 2</span><b>+${e.rows*2}</b><span>Columns ${e.cols} × 7</span><b>+${e.cols*7}</b><span>Colours ${e.colours} × 10</span><b>+${e.colours*10}</b><span class="t">Total</span><b class="t">${e.total}</b></div>${finalWho()}${S.rounds.length?`<button class="btn ub wide" id="undofin" type="button">↩ Undo round ${S.rounds.length} (fix a mistake)</button>`:''}${finalTotals()}<p class="hint">Tie-break: ${e.rows} complete row${e.rows===1?'':'s'}. <button class="link" id="reopen" type="button" style="color:#fff">Reopen</button></p><button class="btn gold wide" id="again" type="button">New game</button>`;
+  f.innerHTML=`<h2>${S.name?esc(S.name)+'’s final score':'Final score'}</h2><div class="big">${e.total}</div><div class="sum"><span>Score track</span><b>${e.base}</b><span>Rows ${e.rows} × 2</span><b>+${e.rows*2}</b><span>Columns ${e.cols} × 7</span><b>+${e.cols*7}</b><span>Colours ${e.colours} × 10</span><b>+${e.colours*10}</b><span class="t">Total</span><b class="t">${e.total}</b></div>${finalWho()}${S.rounds.length?`<button class="btn ub wide" id="undofin" type="button">↩ Undo round ${S.rounds.length} (fix a mistake)</button>`:''}${finalTotals()}<p class="hint">Tie-break: ${e.rows} complete row${e.rows===1?'':'s'}.${e.auto?'':' <button class="link" id="reopen" type="button" style="color:#fff">Reopen</button>'}</p><button class="btn gold wide" id="again" type="button">New game</button>`;
  }else f.hidden=true;
  $('navlink').href='#setup';
  $('back').href=S.table?'#t-'+S.table:'#play';
@@ -513,7 +513,7 @@ function commitRound(){
  const pv=preview(),before=S.score;
  pv.tiles.forEach(t=>S.wall[t.r][t.c]={c:t.col,rd:S.rounds.length+1});
  S.rounds.push({n:S.rounds.length+1,tiles:pv.tiles.map(t=>({r:t.r,c:t.c,col:t.col,pts:t.pts})),gain:pv.gain,floor:S.floor,marker:S.marker,pen:pv.pen,before,after:pv.after});
- S.score=pv.after;S.pending=[];S.floor=0;S.marker=false;S.hold=false;
+ S.score=pv.after;S.pending=[];S.floor=0;S.marker=false;S.hold=false;restoreDraft();
  const d=pv.after-before;toast(`Round ${S.rounds.length}: ${d>=0?'+':''}${d} → ${S.score}`);
  render();scrollTo({top:0,behavior:'smooth'});
  const tt=$('total');tt.classList.remove('bump');void tt.offsetWidth;tt.classList.add('bump');
@@ -523,28 +523,44 @@ function commitRound(){
 function nextRedo(){const r=S.redo||[],x=r[r.length-1];return x&&x.n===S.rounds.length+1?x:null}
 $('redo').addEventListener('click',()=>{
  const x=nextRedo();if(!x||S.ended)return;
- if(x.tiles.some(t=>S.wall[t.r][t.c])){S.redo.pop();toast(`Round ${x.n} no longer fits your wall: enter it again`);render();return}
+ if(!x.tiles.every(fits)){S.redo.pop();toast(`Round ${x.n} no longer fits your wall: enter it again`);render();return}
  S.redo.pop();S.pending=x.tiles.map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;
  commitRound();toast(`Round ${x.n} put back: ${S.score} points`);
 });
 // Works after the game has ended too, so a mistake in the final round can still be fixed: the game
 // reopens, and ends again (bonuses added) once that round is scored.
+const fits=t=>!S.wall[t.r][t.c]&&![...S.wall[t.r],...S.wall.map(r=>r[t.c])].some(w=>w&&w.c===t.col);
+// A round that is being entered (tiles, floor line, first player tile) isn't lost when an earlier one is
+// undone: it goes back into its redo copy, or is kept as a draft that returns when its turn comes.
+function keepInput(){
+ if(S.ended||!(S.pending.length||floorN()))return;
+ const x=nextRedo(),now={tiles:S.pending.map(t=>({...t})),floor:S.floor,marker:S.marker};
+ if(x)Object.assign(x,now);else S.draft={n:S.rounds.length+1,...now};
+}
+function restoreDraft(){
+ const d=S.draft,n=S.rounds.length+1;if(!d||nextRedo())return;
+ if(d.n===n){S.pending=d.tiles.filter(fits);S.floor=d.floor;S.marker=d.marker}
+ if(d.n<=n)S.draft=null;
+}
+// show the whole board, floor line included
+const showBoard=()=>$('play').scrollIntoView({block:'start',behavior:'smooth'});
 async function undoRound(){
  const x=S.rounds[S.rounds.length-1];if(!x)return;
  const over=!!S.ended;
  if(!await ask(`Undo round ${x.n}?`,over?`This reopens your game so you can correct round ${x.n}. Score it again and your bonuses are added again.`:'Its tiles come back off your wall so you can enter the round again. It’s kept, so Redo can put it back.','Undo'))return;
  if(S.rounds[S.rounds.length-1]!==x)return;   // the game changed while the question was open
  if(S.ended){S.ended=null;S.ann='';S.annN=0;closeWin()}
- S.hold=false;remember(x);S.rounds.pop();(S.redo=S.redo||[]).push(x);
+ keepInput();S.hold=false;remember(x);S.rounds.pop();(S.redo=S.redo||[]).push(x);
  S.wall.forEach(row=>row.forEach((t,i)=>{if(t&&t.rd===x.n)row[i]=null}));
  S.pending=x.tiles.map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;S.score=x.before;
- render();scrollTo({top:0,behavior:'smooth'});
+ render();if(location.hash==='#setup')location.hash=S.table?'t-'+S.table:'play';showBoard();
+ toast(`Round ${x.n} is back: ${x.tiles.length} tile${x.tiles.length===1?'':'s'}, floor line ${floorN()}`);
 }
 $('undo').addEventListener('click',undoRound);
 document.addEventListener('click',e=>{if(e.target.id==='undofin')undoRound()});
 // end-of-game bonuses: +2 per complete row, +7 per complete column, +10 per colour with all 5 tiles
 function endGame(auto){const b=bonus(S.wall);S.pending=[];S.floor=0;S.marker=false;S.ended={base:S.score,rows:b.rows,cols:b.cols,colours:b.colours,total:S.score+b.pts,at:Date.now(),auto:!!auto}}
-function reopen(){S.ended=null;S.hold=true;S.ann='';S.annN=0;closeWin();render()}
+function reopen(){if(S.ended&&S.ended.auto&&S.rounds.length){undoRound();return}S.ended=null;S.hold=true;S.ann='';S.annN=0;closeWin();render()}
 document.addEventListener('click',e=>{
  if(e.target.id==='reopen')reopen();
  if(e.target.id==='joinnew')startNewGame();
