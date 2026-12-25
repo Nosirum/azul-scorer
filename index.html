@@ -229,6 +229,7 @@ dialog::backdrop{background:#0c1d33b0}
   <ol class="lb" id="lb"></ol>
   <div id="ttbox" hidden><p class="tth">Table totals <small id="ttn"></small></p><ol class="lb" id="tt"></ol></div>
   <p class="empty" id="lbmsg"></p>
+   <button class="btn wide" id="reconn" type="button" hidden>Reconnect</button>
   <button class="link" id="gleave" type="button" hidden>Leave this table</button>
  </section>
 
@@ -607,34 +608,41 @@ const slug=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-
 const P2P=!window.claude;
 const P2P_LIB='https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
 const P2P_APP='nosirum/azul-scorer';
+// more relays than the default 5 (the first 5 stay the same), so a phone can still be found if some are down
+const P2P_RELAYS={redundancy:8};
+const within=(p,ms)=>new Promise((ok,no)=>{const t=setTimeout(()=>no(Error('timeout')),ms);Promise.resolve(p).then(v=>{clearTimeout(t);ok(v)},e=>{clearTimeout(t);no(e)})});
 const isPresence=v=>!!v&&typeof v==='object'&&!Array.isArray(v)&&typeof v.n==='string';
-async function p2pRooms(){
- const {joinRoom}=await import(P2P_LIB);
+async function p2pRooms(retry){
+ const {joinRoom}=await import(P2P_LIB+(retry?'?r='+retry:''));
  let current=null;
  return {join:async name=>{
-  if(current){const old=current;current=null;await old.leave().catch(()=>{})}
-  const r=current=joinRoom({appId:P2P_APP},name);
+  if(current){const old=current;current=null;await within(old.leave(),3000).catch(()=>{})}
+  const r=current=joinRoom({appId:P2P_APP,relayConfig:P2P_RELAYS},name);
   const st=r.makeUserState('player',null,{maxBytes:4096});
-  const self=(await r.getSelf()).userId;
+  const self=(await within(r.getSelf(),10000)).userId;
   const nameOf=id=>{const v=st.get(id);return isPresence(v)&&v.n.trim()?v.n.trim().slice(0,20):'A player'};
   let cb=null,lastErr=0;
   const emit=()=>{if(cb)cb({peers:Object.entries(st.getAll()).filter(([id,v])=>id!==self&&isPresence(v)).map(([id,v])=>({id,kind:'viewer',presence:v}))})};
   st.onChange(emit);
   r.onUserJoin(()=>emit());
   r.onUserLeave(()=>setTimeout(emit,0));
-  r.onError(e=>{if(e&&e.code==='peer-connect-failed'&&Date.now()-lastErr>30000){lastErr=Date.now();toast('Can’t reach a player’s phone. Try the same Wi-Fi.')}});
+  r.onError(e=>{if(e&&e.code==='peer-connect-failed'&&Date.now()-lastErr>30000){lastErr=Date.now();toast('Can’t reach a player’s phone. Put both on the same Wi-Fi, then tap Reconnect.')}});
   return {
    presence:p=>st.set(p),
    onPeers:fn=>{cb=fn;emit()},
+   // does any other phone still answer over the links we have?
+   alive:async()=>{const ids=Object.keys(r.getPeers?r.getPeers():{});if(!ids.length)return false;return Promise.any(ids.map(i=>within(r.ping(i),3000))).then(()=>true,()=>false)},
    leave:async()=>{cb=null;if(current===r)current=null;await r.leave()}
   };
  }};
 }
-const roomP=(async()=>{try{return P2P?await p2pRooms():await window.claude.use?.('room')}catch(e){return null}})();
-const NOROOM=P2P?'Couldn’t start the live leaderboard, so each player keeps their own score for now. Check your internet connection, then reload the page.':'The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.';
+let libTry=0,roomP=null;
+const getRoom=()=>roomP=(async()=>{try{return P2P?await p2pRooms(libTry++):await window.claude.use?.('room')}catch(e){return null}})();
+getRoom();
+const NOROOM=P2P?'Couldn’t start the live leaderboard, so each player keeps their own score for now. Check your internet connection; it keeps trying.':'The live leaderboard isn’t available here. Each player must be invited to this page by email and be signed in to Claude. Your own scoring still works.';
 let moving='',leaving=0;
 const wallStr=w=>w.map(r=>r.map(t=>t?t.c:'.').join('')).join('');
-function me(){const b=bonus(S.wall);return {id:PID,hi:histStr(),ch:changedStr(),w:S.rounds.length||S.ended?wallStr(S.wall):'',t:S.table,tr:S.tr||0,...(moving?{mv:moving}:{}),...(leaving?{bye:1}:{}),n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,b:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended,gm:S.host&&S.table?1:0,v:S.variant?1:0,rs:S.host&&S.table?(S.rs||0):0,x:rowRound(S.wall),g:S.g,l:S.l||0,tt:myTotals(),rt:S.host&&S.table?(S.rt||0):0,mk:S.rounds.reduce((a,x)=>x.marker&&x.n<31?a|(1<<x.n):a,0)}}
+function me(){const b=bonus(S.wall);return {id:PID,hi:histStr(),ch:changedStr(),w:S.rounds.length||S.ended?wallStr(S.wall):'',t:S.table,tr:S.tr||0,...(moving?{mv:moving}:{}),...(leaving?{bye:1}:{}),n:(S.name||'Player').slice(0,20),s:S.ended?S.ended.total:S.score,b:S.score,rd:S.rounds.length,h:b.rows,f:!!S.ended,gm:S.host&&S.table?1:0,v:S.variant?1:0,rs:S.host&&S.table?(S.rs||0):0,x:rowRound(S.wall),g:S.g,l:S.l||0,tt:myTotals(),rt:S.host&&S.table?(S.rt||0):0,mk:S.rounds.reduce((a,x)=>x.marker&&x.n<31?a|(1<<x.n):a,0),...(ROS.t===S.table&&ROS.bk?{bk:ROS.bk}:{})}}
 // players follow the game master's wall (coloured or grey); a game already under way keeps its wall
 function applyGM(){
  if(!isGuest())return;
@@ -665,7 +673,7 @@ function queueRender(){if(!rq){rq=1;setTimeout(()=>{rq=0;render()},0)}}
 // the other players, from what their phones share (untrusted, so cleaned up here)
 function cleanP(v){
   const l=v.l&&typeof v.l==='object'?v.l:null,n=v.n.trim().slice(0,20)||'Player';
-  return {me:false,hi:typeof v.hi==='string'&&v.hi.length<=900?v.hi:undefined,ch:typeof v.ch==='string'&&v.ch.length<=300?v.ch:'',v:v.v===1,w:typeof v.w==='string'&&/^[.BYRKW]{25}$/.test(v.w)?v.w:'',id:typeof v.id==='string'&&v.id?v.id.slice(0,16):'n:'+n,tr:num(v.tr),n,s:num(v.s),b:'b' in v?num(v.b):num(v.s),rd:num(v.rd),h:num(v.h),f:!!v.f,x:num(v.x),mk:num(v.mk),tt:v.tt&&typeof v.tt==='object'?{p:num(v.tt.p),c:num(v.tt.c),w:num(v.tt.w)}:null,g:'g' in v?num(v.g):1,l:l?{g:num(l.g),s:num(l.s),h:num(l.h),x:num(l.x)}:null};
+  return {me:false,gm:num(v.gm),rs:num(v.rs),rt:num(v.rt),hi:typeof v.hi==='string'&&v.hi.length<=900?v.hi:undefined,ch:typeof v.ch==='string'&&v.ch.length<=300?v.ch:'',v:v.v===1,w:typeof v.w==='string'&&/^[.BYRKW]{25}$/.test(v.w)?v.w:'',id:typeof v.id==='string'&&v.id?v.id.slice(0,16):'n:'+n,tr:num(v.tr),n,s:num(v.s),b:'b' in v?num(v.b):num(v.s),rd:num(v.rd),h:num(v.h),f:!!v.f,x:num(v.x),mk:num(v.mk),tt:v.tt&&typeof v.tt==='object'?{p:num(v.tt.p),c:num(v.tt.c),w:num(v.tt.w)}:null,g:'g' in v?num(v.g):1,l:l?{g:num(l.g),s:num(l.s),h:num(l.h),x:num(l.x)}:null};
 }
 // Every player seen at this table is remembered on this phone (and survives a reload), so a phone that
 // goes to sleep or loses its connection stays on the leaderboard with its last score until it's back.
@@ -685,10 +693,39 @@ function updateRoster(){
   ROS.p[c.id]={...c,seen:now};on.add(c.id);
  }
  // the same name on a new phone replaces the old, sleeping entry
- for(const [k,o] of Object.entries(ROS.p))if(!on.has(k)&&[...on].some(i=>ROS.p[i].n===o.n))delete ROS.p[k];
+ // (their rounds are offered back to them: see takeBack)
+ for(const [k,o] of Object.entries(ROS.p)){
+  const to=on.has(k)?0:[...on].find(i=>ROS.p[i].n===o.n);if(!to)continue;
+  if(!ROS.p[to].rd&&o.g===S.g&&(o.hi||(o.tt&&o.tt.c))){
+   const cur=o.f&&allDone(),t=o.tt||{p:0,c:0,w:0},won=cur&&standings(finished()).winners.some(p=>p.id===k);
+   ROS.bk={to,n:o.n,g:o.g,hi:o.hi||'',v:o.v?1:0,gm:o.gm,rs:o.rs,rt:o.rt,tr:o.tr,tt:cur&&t.c?{p:Math.max(0,t.p-o.s),c:t.c-1,w:Math.max(0,t.w-(won?1:0))}:t};
+  }
+  delete ROS.p[k];
+ }
+ if(ROS.bk&&ROS.p[ROS.bk.to]&&(ROS.p[ROS.bk.to].rd||ROS.p[ROS.bk.to].g>ROS.bk.g))ROS.bk=null;
  ONLINE=on;saveRos();
  if(fresh.length)toast(`${listNames(fresh)} joined the table`);
  if(gone.length)newRound(gone);
+ takeBack();
+}
+// Someone who comes back on another browser or phone starts with an empty wall. The other phones still
+// have their rounds, so one of them offers those back and they carry on where they were.
+let offered='';
+async function takeBack(){
+ if(S.rounds.length||S.ended||S.pending.length||$('dlg').open||$('wel').open)return;
+ const pr=peers.map(p=>p&&p.presence).find(v=>v&&v.t===S.table&&v.bk&&typeof v.bk==='object'&&v.bk.to===PID&&v.bk.n===S.name),b=pr&&pr.bk;
+ if(!b||typeof b.hi!=='string'||b.hi.length>900||!num(b.g))return;
+ const sig=b.g+'|'+b.hi;if(sig===offered)return;
+ const q=replay(b.hi,b.v===1),t=b.tt&&typeof b.tt==='object'?{p:num(b.tt.p),c:Math.min(200,num(b.tt.c)),w:num(b.tt.w)}:{p:0,c:0,w:0};
+ if(q.bad.length||!(q.rounds.length||t.c))return;
+ offered=sig;const n=q.rounds.length;
+ if(!await ask(`Carry on as ${S.name}?`,n?`The other phones still have your game: ${n} round${n===1?'':'s'}, ${q.score} point${q.score===1?'':'s'}. Carry on where you left off?`:'The other phones still have your table totals. Carry on where you left off?','Carry on'))return;
+ if(S.rounds.length||S.ended)return;
+ S.g=num(b.g);S.variant=b.v===1;S.pending=[];S.floor=0;S.marker=false;S.wall=q.wall;S.score=q.score;
+ S.rounds=q.rounds.map(r=>({n:r.n,tiles:r.tiles,gain:r.gain,floor:r.raw,marker:r.marker,pen:r.pen,before:r.after-r.delta,after:r.after}));
+ if(b.gm===1){S.host=true;S.rs=num(b.rs);S.rt=num(b.rt)}
+ S.tr=num(b.tr);if(t.c)S.tt={t:S.table,gs:Array.from({length:t.c},(_,i)=>({id:i+1,s:i?0:t.p,w:i<t.w?1:0}))};
+ render();if(!S.ended)showBoard();toast(`Welcome back, ${S.name}!`);
 }
 // Someone left, so the players who stay start a new game (their finished games stay in the table
 // totals). Every phone does this when it sees the goodbye; a phone that was asleep catches up from
@@ -895,22 +932,25 @@ function changedStr(){
 }
 const changes=str=>Object.fromEntries(String(str||'').split(',').map(c=>/^(\d{1,2}):(-?\d{1,3}):(-?\d{1,3})$/.exec(c)).filter(Boolean).map(m=>[+m[1],{was:+m[2],now:+m[3]}]));
 // p: {hi, w, v (grey wall), s (claimed score), f (finished), h (claimed rows), rd}
-function recount(p){
+function replay(hi,grey){
  const wall=emptyWall(),rounds=[],bad=[];let score=0;
- for(const [i,text] of (p.hi?p.hi.split('/'):[]).entries()){
+ for(const [i,text] of (hi?hi.split('/'):[]).entries()){
   const m=/^((?:[0-4][0-4][BYRKW]){0,5}):([0-7])(m?)$/.exec(text),n=i+1;
   if(!m){bad.push(`Round ${n} can’t be read.`);break}
   const tiles=(m[1].match(/.../g)||[]).map(t=>({r:+t[0],c:+t[1],col:t[2]})),rows=new Set(),before=score;
   for(const t of tiles){
    const used=[...wall[t.r],...wall.map(r=>r[t.c])].some(x=>x&&x.c===t.col);
-   if(wall[t.r][t.c]||rows.has(t.r)||used||(!p.v&&fixed(t.r,t.c)!==t.col))bad.push(`Round ${n} places a tile the rules don’t allow.`);
+   if(wall[t.r][t.c]||rows.has(t.r)||used||(!grey&&fixed(t.r,t.c)!==t.col))bad.push(`Round ${n} places a tile the rules don’t allow.`);
    rows.add(t.r);
   }
   const marker=!!m[3],floor=+m[2],r=scoreRound(wall,tiles,floor+(marker?1:0),score);
   r.tiles.forEach(t=>wall[t.r][t.c]={c:t.col,rd:n});score=r.after;
-  rounds.push({n,tiles:r.tiles,floor:Math.min(7,floor+(marker?1:0)),marker,gain:r.gain,pen:r.pen,delta:score-before,after:score});
+  rounds.push({n,tiles:r.tiles,floor:Math.min(7,floor+(marker?1:0)),raw:floor,marker,gain:r.gain,pen:r.pen,delta:score-before,after:score});
  }
- const b=bonus(wall),total=score+(p.f?b.pts:0);
+ return {wall,rounds,bad,score};
+}
+function recount(p){
+ const {wall,rounds,bad,score}=replay(p.hi,p.v),b=bonus(wall),total=score+(p.f?b.pts:0);
  if(!bad.length){
   if(total!==p.s)bad.push(`Their phone shows ${p.s} points, but these rounds add up to ${total}.`);
   if(p.w&&p.w!==wallStr(wall))bad.push('Their wall doesn’t match these rounds.');
@@ -987,6 +1027,9 @@ function renderTable(){
  else if(!joining&&!S.table){msg.innerHTML='Not at a table yet. <a href="#setup">Start one and invite players</a>.'}
  else if(joining&&!R){msg.textContent='Connecting to the table…'}
  else msg.textContent=S.table?`Not connected to table “${S.table}”.`:'Not at a table yet.';
+ const off=S.table?list.filter(x=>!x.on).map(x=>x.n):[];
+ $('reconn').hidden=!S.table||!!joining||(!!R&&!off.length);
+ if(R&&off.length)msg.textContent=`Can’t reach ${listNames(off)}. Their score is kept. If their phone is awake, put both phones on the same Wi-Fi and tap Reconnect on theirs.`;
  if(R)$('live').textContent=`You’re at table “${S.table}” with ${list.length-1} other player${list.length===2?'':'s'}.`;
 }
 function showQR(t){
@@ -996,16 +1039,18 @@ function showQR(t){
  catch(e){$('qr').hidden=true}
 }
 async function joinTable(t){
- S.table=t;peers=[];ONLINE=new Set();save();$('tname').value=t;showQR(t);
+ if(S.table!==t||ROS.t!==t){peers=[];ONLINE=new Set()}
+ S.table=t;save();$('tname').value=t;showQR(t);
  const my=joining=Symbol();renderTable();
  $('live').textContent='Connecting to the table…';
  const slow=setTimeout(()=>{if(joining===my&&!R)$('live').textContent='Still connecting… Your own scoring works meanwhile.'},10000);
- room=await roomP;clearTimeout(slow);
+ room=await roomP||await getRoom();clearTimeout(slow);
  if(joining!==my)return;
  if(!room){joining=null;$('live').textContent=NOROOM;$('lbmsg').textContent=NOROOM;return}
  try{
-  if(R){const old=R;R=null;await old.leave().catch(()=>{})}
-  joinedAt=Date.now();R=await room.join('t-'+t);lastP='';joining=null;
+  if(R){const old=R;R=null;await within(old.leave(),4000).catch(()=>{})}
+  joinedAt=Date.now();const r=await within(room.join('t-'+t),20000);if(joining!==my){r.leave().catch(()=>{});return}
+  R=r;peers=[];lastP='';joining=null;
   R.onPeers(ch=>{peers=ch.peers;updateRoster();queueRender()},()=>{R=null;peers=[];ONLINE=new Set();$('live').textContent='Lost the table connection. Tap Start or join table to reconnect.';queueRender()});
   share();renderTable();
  }catch(e){R=null;joining=null;$('live').textContent='Couldn’t join the table just now. Try again in a moment.';renderTable()}
@@ -1083,17 +1128,39 @@ function route(){
  navVis();
  if(setup){if(S.table)showQR(S.table);scrollTo(0,0);return}
  const m=/^#t-([a-z0-9-]{1,24})$/.exec(h);
- if(m){const t=m[1];if(t===S.table&&S.name.trim()){if(!R&&!joining)joinTable(t)}else welcome(t,true)}
+ if(m){const t=m[1];if(t===S.table&&S.name.trim()){if(!joining)R?wake():joinTable(t)}else welcome(t,true)}
 }
 addEventListener('hashchange',route);
 let hiddenAt=0;
 const rejoin=()=>{if(S.table&&S.name.trim()&&!joining&&!leaving)joinTable(S.table)};
+// Back from sleep, or back online: keep the links that still work. Dropping them would mean finding every
+// phone again through the public relays, which fails when those are slow or can't be reached.
+async function wake(){
+ const r=R;
+ if(r&&r.alive&&await r.alive()){if(R===r){lastP='';share()}return}
+ if(R===r)rejoin();
+}
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){hiddenAt=Date.now();return}
- if(!R||Date.now()-hiddenAt>5000)rejoin();else{lastP='';share()}
+ if(!R||Date.now()-hiddenAt>5000)wake();else{lastP='';share()}
 });
-addEventListener('online',rejoin);
-setInterval(()=>{if(!R&&room)rejoin()},20000);
+addEventListener('online',wake);
+// While the page is open: if the players we know have all gone, look for them again, less often each time.
+let lostAt=0,lostWait=20000;
+setInterval(()=>{
+ if(document.hidden||!S.table||joining)return;
+ if(!R){rejoin();return}
+ if(!R.alive)return;
+ if(ONLINE.size||!others().length){lostAt=0;lostWait=20000;return}
+ lostAt=lostAt||Date.now();if(Date.now()-lostAt<lostWait)return;
+ lostAt=Date.now();lostWait=Math.min(lostWait*2,120000);wake();
+},5000);
+$('reconn').addEventListener('click',()=>{if(joining)return;lostWait=20000;toast('Reconnecting…');rejoin()});
+// The same table open in two tabs (the QR code scanned twice): both follow whichever was used last.
+addEventListener('storage',e=>{
+ if(e.key!==KEY||!e.newValue)return;
+ try{const j=JSON.parse(e.newValue);if(j&&j.wall){S=Object.assign(blank(),j);if(!document.hidden)queueRender()}}catch(x){}
+});
 
 function start(d){
  if(d&&d.wall)S=Object.assign(blank(),d);
