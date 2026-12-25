@@ -404,7 +404,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1800)}
 // floor count includes the marker; marker always sits in the first space
-const floorN=()=>S.floor+(S.marker?1:0);
+const floorN=()=>Math.min(7,S.floor+(S.marker?1:0));
 const preview=()=>scoreRound(S.wall,S.pending,floorN(),S.score);
 
 function renderWall(pv){
@@ -449,7 +449,7 @@ function render(){
  $('phint').textContent=S.variant?'Grey wall: tap a space, then pick its colour':'Tap the tiles you moved to your wall';
  $('undo').hidden=!S.rounds.length;
  $('undo').textContent=`↩ Undo round ${S.rounds.length}`;
- const nx=nextRedo();$('redo').hidden=!nx||!!S.ended;if(nx)$('redo').textContent=`↪ Redo round ${nx.n}`;
+ const nx=redoReady();$('redo').hidden=!nx;if(nx)$('redo').textContent=`↪ Redo round ${nx.n}`;
  // sticky bar
  $('go').hidden=!!S.ended;
  $('bsmall').textContent=S.ended?(done?'Game over':'Final round scored'):(F&&rd===F?'Final round':`Round ${rd}`)+(floorN()?` · floor ${floorN()}`:'');
@@ -505,11 +505,14 @@ $('wall').addEventListener('click',async e=>{
  const col=await ask('Which colour?',`Row ${r+1}, column ${c+1}. Colours already in this row or column are greyed out.`,null,pick);
  if(col){addPending(r,c,col);render()}
 });
-$('fpt').addEventListener('click',()=>{if(S.ended)return;if(!S.marker&&floorN()>=7)S.floor--;S.marker=!S.marker;render()});
+$('fpt').addEventListener('click',()=>{if(S.ended)return;S.marker=!S.marker;render()});
 $('floor').addEventListener('click',e=>{
  const b=e.target.closest('.fs');if(!b||b.disabled)return;
  const n=+b.dataset.f+1,m=S.marker?1:0;
- if(n<=m){S.marker=false;S.floor=0;render();return}           // tapping the marker's space clears it
+ if(n<=m){   // the first player tile's own space: clears the other tiles; only its button takes it off
+  if(!S.floor)toast('That’s the first player tile. Use the button below to take it off');
+  S.floor=0;render();return;
+ }
  S.floor=floorN()===n?n-1-m:n-m;render();
 });
 $('go').addEventListener('click',async()=>{
@@ -529,7 +532,7 @@ function commitRound(){
  const pv=preview(),before=S.score;
  pv.tiles.forEach(t=>S.wall[t.r][t.c]={c:t.col,rd:S.rounds.length+1});
  S.rounds.push({n:S.rounds.length+1,tiles:pv.tiles.map(t=>({r:t.r,c:t.c,col:t.col,pts:t.pts})),gain:pv.gain,floor:S.floor,marker:S.marker,pen:pv.pen,before,after:pv.after});
- S.score=pv.after;S.pending=[];S.floor=0;S.marker=false;S.hold=false;restoreDraft();
+ S.score=pv.after;S.pending=[];S.floor=0;S.marker=false;S.hold=false;loadNext();
  const d=pv.after-before;toast(`Round ${S.rounds.length}: ${d>=0?'+':''}${d} → ${S.score}`);
  render();scrollTo({top:0,behavior:'smooth'});
  const tt=$('total');tt.classList.remove('bump');void tt.offsetWidth;tt.classList.add('bump');
@@ -538,9 +541,8 @@ function commitRound(){
 // one can put the later rounds back exactly as they were.
 function nextRedo(){const r=S.redo||[],x=r[r.length-1];return x&&x.n===S.rounds.length+1?x:null}
 $('redo').addEventListener('click',()=>{
- const x=nextRedo();if(!x||S.ended)return;
- if(!x.tiles.every(fits)){S.redo.pop();toast(`Round ${x.n} no longer fits your wall: enter it again`);render();return}
- S.redo.pop();S.pending=x.tiles.map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;
+ const x=redoReady();if(!x)return;
+ S.redo.pop();
  commitRound();toast(`Round ${x.n} put back: ${S.score} points`);
 });
 // Works after the game has ended too, so a mistake in the final round can still be fixed: the game
@@ -553,6 +555,14 @@ function keepInput(){
  const x=nextRedo(),now={tiles:S.pending.map(t=>({...t})),floor:S.floor,marker:S.marker};
  if(x)Object.assign(x,now);else S.draft={n:S.rounds.length+1,...now};
 }
+// If the next round was scored before (and undone), it is loaded onto the board, ready to correct.
+function loadNext(){
+ const x=nextRedo();if(!x){restoreDraft();return}
+ S.pending=x.tiles.filter(fits).map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;
+}
+// Redo puts a round back exactly as it was, so it's only offered while the board still matches it. Once
+// anything is corrected (first player tile, floor line, tiles), Score round is the way on.
+const redoReady=()=>{const x=nextRedo();return x&&!S.ended&&roundStr(x)===roundStr({tiles:S.pending,floor:S.floor,marker:S.marker})?x:null};
 function restoreDraft(){
  const d=S.draft,n=S.rounds.length+1;if(!d||nextRedo())return;
  if(d.n===n){S.pending=d.tiles.filter(fits);S.floor=d.floor;S.marker=d.marker}
@@ -570,7 +580,7 @@ async function undoRound(){
  S.wall.forEach(row=>row.forEach((t,i)=>{if(t&&t.rd===x.n)row[i]=null}));
  S.pending=x.tiles.map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;S.score=x.before;
  render();if(location.hash==='#setup')location.hash=S.table?'t-'+S.table:'play';showBoard();
- toast(`Round ${x.n} is back: ${x.tiles.length} tile${x.tiles.length===1?'':'s'}, floor line ${floorN()}`);
+ toast(`Round ${x.n} is back: ${x.tiles.length} tile${x.tiles.length===1?'':'s'}, floor line ${floorN()}, first player tile ${S.marker?'marked':'not marked'}`);
 }
 $('undo').addEventListener('click',undoRound);
 document.addEventListener('click',e=>{if(e.target.id==='undofin')undoRound()});
@@ -742,7 +752,7 @@ const finished=()=>tableGame().filter(p=>p.f);
 function syncEnd(){
  const F=updateFinal(),done=S.rounds.length;
  if(S.ended){
-  if(S.ended.auto&&(!F||done<F)){S.ended=null;S.ann='';S.annN=0;closeWin();toast('The game is back on: the final round was undone')}
+  if(S.ended.auto&&(!F||done<F)){S.ended=null;S.ann='';S.annN=0;closeWin();loadNext();toast('The game is back on: the final round was undone')}
   return;
  }
  if(!F||done<F||S.hold)return;
@@ -910,7 +920,7 @@ function recount(p){
   }
   const marker=!!m[3],floor=+m[2],r=scoreRound(wall,tiles,floor+(marker?1:0),score);
   r.tiles.forEach(t=>wall[t.r][t.c]={c:t.col,rd:n});score=r.after;
-  rounds.push({n,tiles:r.tiles,floor:floor+(marker?1:0),marker,gain:r.gain,pen:r.pen,delta:score-before,after:score});
+  rounds.push({n,tiles:r.tiles,floor:Math.min(7,floor+(marker?1:0)),marker,gain:r.gain,pen:r.pen,delta:score-before,after:score});
  }
  const b=bonus(wall),total=score+(p.f?b.pts:0);
  if(!bad.length){
@@ -1109,6 +1119,7 @@ function start(d){
  if(!S.v2){if(S.marker)S.floor=Math.max(0,S.floor-1);S.rounds.forEach(x=>{if(x.marker)x.floor=Math.max(0,x.floor-1)});S.v2=1}
  // the previous version marked the table starter with guest:false
  if(S.guest===false&&S.table)S.host=true;delete S.guest;
+ if(!S.ended&&nextRedo()&&!S.pending.length&&!floorN())loadNext();
  render();route();
  if(!R&&!joining&&S.table&&S.name.trim()&&!/^#t-/.test(location.hash))joinTable(S.table);
  roomP.then(r=>{room=r;if(!r&&!R){$('live').textContent=NOROOM;if(S.table)$('lbmsg').textContent=NOROOM}else if(!S.table)$('live').textContent='Type a table name and tap Start or join table.';renderTable()});
