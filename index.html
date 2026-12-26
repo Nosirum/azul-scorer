@@ -1056,7 +1056,9 @@ function renderTable(){
  else msg.textContent=S.table?`Not connected to table “${S.table}”.`:'Not at a table yet.';
  const off=S.table?list.filter(x=>!x.on).map(x=>x.n):[];
  $('reconn').hidden=!S.table||!!joining||(!!R&&!off.length);
- if(R&&off.length)msg.textContent=`Can’t reach ${listNames(off)}. Their score is kept. If their phone is awake, put both phones on the same Wi-Fi and tap Reconnect at the bottom of theirs.`;
+ if(R&&off.length)msg.textContent=list.some(x=>x.on&&!x.me)
+  ?`Can’t reach ${listNames(off)}. Their score is kept. If their phone is awake, put both phones on the same Wi-Fi and tap Reconnect at the bottom of theirs.`
+  :`Can’t reach ${listNames(off)}. All scores are kept. Put the phones on the same Wi-Fi, then tap Reconnect at the bottom of this page.`;
  if(R)$('live').textContent=`You’re at table “${S.table}” with ${list.length-1} other player${list.length===2?'':'s'}.`;
 }
 function showQR(t){
