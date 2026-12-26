@@ -465,7 +465,7 @@ function render(){
  $('back').href=S.table?'#t-'+S.table:'#play';
  $('undoreset').hidden=!(S.prev&&!S.rounds.length);
  $('boncard').hidden=!!S.ended;$('resetwrap').hidden=!S.table&&$('undoreset').hidden;$('retirewrap').hidden=!(S.table&&S.host);
- save();share();renderTable();navVis();checkWinner();
+ save();share();renderTable();navVis();checkWinner();keepAwake();
 }
 
 // ---------- dialogs ----------
@@ -850,6 +850,21 @@ function newGame(target){
  S=blank();Object.assign(S,tt,{name,variant,table,host,rs,rsT,rsV,g:target===0?0:target||Math.max(top,oldG)+1,l:last});
  closeWin();
 }
+// Keep the screen on during a game, so the phone doesn't lock and drop off the table. Off once the final
+// scores are in, or after 30 minutes with no taps and no news from the table. Phones that don't allow it
+// (older ones, some battery savers) just lock as usual; the browser itself lets go when the page is hidden.
+let awake=null,asking=false,activeAt=Date.now();
+const wantAwake=()=>!document.hidden&&!allDone()&&!!(S.table||S.rounds.length||S.pending.length)&&Date.now()-activeAt<18e5;
+async function keepAwake(){
+ if(!wantAwake()){if(awake){const a=awake;awake=null;a.release().catch(()=>{})}return}
+ if(awake||asking||!navigator.wakeLock)return;
+ asking=true;
+ try{const a=await navigator.wakeLock.request('screen');awake=a;a.addEventListener('release',()=>{if(awake===a)awake=null})}catch(e){}
+ asking=false;if(awake&&!wantAwake())keepAwake();
+}
+addEventListener('pointerdown',()=>{activeAt=Date.now();keepAwake()},{passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)activeAt=Date.now();keepAwake()});
+setInterval(keepAwake,60000);
 // a short fanfare made with Web Audio (no sound file); phones only allow sound after a tap on the page
 function unlockAudio(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;actx=actx||new A();if(actx.state!=='running')actx.resume().catch(()=>{})}catch(e){}}
 addEventListener('pointerdown',unlockAudio,{passive:true});
@@ -1051,7 +1066,7 @@ async function joinTable(t){
   if(R){const old=R;R=null;await within(old.leave(),4000).catch(()=>{})}
   joinedAt=Date.now();const r=await within(room.join('t-'+t),20000);if(joining!==my){r.leave().catch(()=>{});return}
   R=r;peers=[];lastP='';joining=null;
-  R.onPeers(ch=>{peers=ch.peers;updateRoster();queueRender()},()=>{R=null;peers=[];ONLINE=new Set();$('live').textContent='Lost the table connection. Tap Start or join table to reconnect.';queueRender()});
+  R.onPeers(ch=>{peers=ch.peers;activeAt=Date.now();updateRoster();queueRender()},()=>{R=null;peers=[];ONLINE=new Set();$('live').textContent='Lost the table connection. Tap Start or join table to reconnect.';queueRender()});
   share();renderTable();
  }catch(e){R=null;joining=null;$('live').textContent='Couldn’t join the table just now. Try again in a moment.';renderTable()}
 }
