@@ -286,6 +286,7 @@ dialog::backdrop{background:#0c1d33b0}
  <section class="card">
   <details><summary><h2>Scoring rules</h2></summary>
    <ul class="rules">
+    <li>Each full pattern line moves one tile to the same row of your wall, so at most one tile per row each round. The same colour can go in several rows in one round, but never twice in the same row (or, on the grey wall, the same column).</li>
     <li>A tile with no neighbours scores 1.</li>
     <li>Otherwise score the linked horizontal line (if 2 or more tiles) plus the linked vertical line (if 2 or more), both including the new tile.</li>
     <li>Floor line: −1, −1, −2, −2, −2, −3, −3. The starting player marker counts as a tile. Your score never drops below 0.</li>
@@ -513,7 +514,7 @@ $('floor').addEventListener('click',e=>{
  const b=e.target.closest('.fs');if(!b||b.disabled)return;
  const n=+b.dataset.f+1,m=S.marker?1:0;
  if(n<=m){   // the first player tile's own space: clears the other tiles; only its button takes it off
-  if(!S.floor)toast('That’s the first player tile. Use the button below to take it off');
+  if(!S.floor)toast('That’s the first player tile. Use the button at the top to take it off');
   S.floor=0;render();return;
  }
  S.floor=floorN()===n?n-1-m:n-m;render();
