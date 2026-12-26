@@ -62,11 +62,10 @@ main{max-width:620px;margin:0 auto;padding:12px 16px 0;display:grid;gap:14px}
 .fs.on b{background:var(--iY) center/cover;box-shadow:inset 0 0 0 2px var(--gold)}
 .fs.m b{background:#fdf6ec;display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--gold)}
 .fs.m b::after{content:"1";font:900 18px "Cinzel Decorative",serif;color:var(--navy)}
-.fpt{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;margin-top:10px;padding:6px 12px;border-radius:12px;border:2px dashed var(--turq);background:none;color:inherit;font:700 15px Merriweather,serif;text-align:left;cursor:pointer}
-.fpt i{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:7px;background:#fdf6ec;color:var(--navy);font:900 18px 'Cinzel Decorative',serif;font-style:normal;box-shadow:inset 0 0 0 2px var(--gold);opacity:.5}
-.fpt small{display:block;font-weight:400;font-size:13px;color:var(--soft);font-style:italic}
-.fpt[aria-pressed=true]{border:2px solid var(--gold);background:light-dark(#fff4dc,#2a3a55)}
-.fpt[aria-pressed=true] i{opacity:1}
+.fpt{display:flex;align-items:center;gap:8px;min-height:42px;padding:3px 10px 3px 5px;border-radius:12px;border:2px dashed var(--turq);background:none;color:inherit;font:700 14px/1.2 Merriweather,serif;text-align:left;cursor:pointer}
+.fpt i{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:7px;background:#fdf6ec;color:var(--navy);font:900 18px 'Cinzel Decorative',serif;font-style:normal;box-shadow:inset 0 0 0 2px var(--gold);opacity:.55}
+.fpt[aria-pressed=true]{border:2px solid var(--gold);background:light-dark(#ffe9b8,#3a4a66)}
+.fpt[aria-pressed=true] i{opacity:1;background:var(--gold)}
 .flab{font-size:13px;color:var(--soft);margin:4px 0 0;font-style:italic}
 
 .bar{position:sticky;bottom:0;z-index:5;margin:0 -16px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--navy);color:#fff;display:flex;gap:10px;align-items:center;box-shadow:0 -3px 0 var(--turq),0 -10px 24px #0003}
@@ -185,6 +184,8 @@ dialog::backdrop{background:#0c1d33b0}
 .setnav{margin:4px 0 0}
 .setnav .btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
 .head{align-items:center}
+#play .head{min-height:42px;margin-bottom:6px}#play .head h2{margin:0;flex:none}#phint{margin:0 0 6px}
+@media(max-width:350px){#play .head h2{font-size:17px}.fpt{font-size:13px}}
 .hacts{display:flex;gap:10px}
 .hacts .ub{flex:1;margin:0 0 10px;min-height:44px;padding:8px 4px;font-size:15px;white-space:nowrap;border-color:var(--gold);background:light-dark(#fff4dc,#2a3a55)}
 .hacts .ub[hidden]{display:none}
@@ -216,14 +217,14 @@ dialog::backdrop{background:#0c1d33b0}
  <div id="banner"></div>
 
  <section class="card" id="play">
-  <div class="head"><h2 id="ptitle">Round 1</h2><p class="hint" id="phint">Tap your new wall tiles</p></div>
+  <div class="head"><h2 id="ptitle">Round 1</h2><button class="fpt" id="fpt" type="button" aria-pressed="false" aria-label="I took the first player tile"><i>1</i><span id="fptt">First player tile</span></button></div>
+  <p class="hint" id="phint" hidden>Grey wall: tap a space, then pick its colour</p>
   <div class="hacts"><button class="btn ub" id="undo" type="button" hidden>↩ Undo last round</button><button class="btn ub" id="redo" type="button" hidden>↪ Redo round 2</button></div>
   <div class="boardwrap">
    <div class="board" id="wall"></div>
    <div class="floor" id="floor"></div>
-   <p class="flab" id="flab">Floor line: tap the last space you filled</p>
+   <p class="flab" id="flab">Tap your new wall tiles, then the last floor space you filled</p>
   </div>
-  <button class="fpt" id="fpt" type="button" aria-pressed="false"><i>1</i><span id="fptt">I took the first player tile<small>Tap if you took it from the centre</small></span></button>
  </section>
 
  <section class="card">
@@ -231,7 +232,6 @@ dialog::backdrop{background:#0c1d33b0}
   <ol class="lb" id="lb"></ol>
   <div id="ttbox" hidden><p class="tth">Table totals <small id="ttn"></small></p><ol class="lb" id="tt"></ol></div>
   <p class="empty" id="lbmsg"></p>
-   <button class="btn wide" id="reconn" type="button" hidden>Reconnect</button>
   <button class="link" id="gleave" type="button" hidden>Leave this table</button>
  </section>
 
@@ -241,6 +241,7 @@ dialog::backdrop{background:#0c1d33b0}
   <div class="chips" id="chips"></div>
  </section>
  <nav class="setnav"><a class="btn main wide" id="navlink" href="#setup">Table, QR code &amp; settings</a></nav>
+ <button class="btn wide" id="reconn" type="button" hidden>Reconnect</button>
  <div class="foot"></div>
 
  <div class="bar" id="bar">
@@ -430,7 +431,7 @@ function renderFloor(){
  const h=FLOOR.map((v,i)=>`<button class="fs ${i<n?'on':''} ${S.marker&&i===0?'m':''}" data-f="${i}" aria-label="${i+1} floor space${i?'s':''} filled" aria-pressed="${i<n}"><span>−${v}</span><b></b></button>`).join('');
  $('floor').innerHTML=h;
  const f=$('fpt');f.setAttribute('aria-pressed',S.marker);
- $('fptt').innerHTML=S.marker?'First player tile taken<small>It sits in your floor line (−1). Tap to undo</small>':'I took the first player tile<small>Tap if you took it from the centre</small>';
+ $('fptt').textContent=S.marker?'First player tile\u00a0✓':'First player tile';
 }
 function render(){
  adoptGame();syncEnd();
@@ -445,10 +446,9 @@ function render(){
  $('status').textContent=done?'final':'points';
  renderWall(pv);renderFloor();
  $('ptitle').textContent=S.ended?'Your wall':`Round ${rd}`;
- $('phint').hidden=S.rounds.length>0||!!S.ended;
- $('phint').textContent=S.variant?'Grey wall: tap a space, then pick its colour':'Tap your new wall tiles';
+ $('flab').hidden=S.rounds.length>0||!!S.ended;$('phint').hidden=$('flab').hidden||!S.variant;
  $('undo').hidden=!S.rounds.length||!!S.ended;   // once the game is over, the final card has the button
- $('floor').hidden=$('fpt').hidden=!!S.ended;$('flab').hidden=$('phint').hidden;
+ $('floor').hidden=$('fpt').hidden=!!S.ended;
  $('undo').textContent=`↩ Undo round ${S.rounds.length}`;
  const nx=redoReady();$('redo').hidden=!nx;if(nx)$('redo').textContent=`↪ Redo round ${nx.n}`;
  // sticky bar
@@ -1056,7 +1056,7 @@ function renderTable(){
  else msg.textContent=S.table?`Not connected to table “${S.table}”.`:'Not at a table yet.';
  const off=S.table?list.filter(x=>!x.on).map(x=>x.n):[];
  $('reconn').hidden=!S.table||!!joining||(!!R&&!off.length);
- if(R&&off.length)msg.textContent=`Can’t reach ${listNames(off)}. Their score is kept. If their phone is awake, put both phones on the same Wi-Fi and tap Reconnect on theirs.`;
+ if(R&&off.length)msg.textContent=`Can’t reach ${listNames(off)}. Their score is kept. If their phone is awake, put both phones on the same Wi-Fi and tap Reconnect at the bottom of theirs.`;
  if(R)$('live').textContent=`You’re at table “${S.table}” with ${list.length-1} other player${list.length===2?'':'s'}.`;
 }
 function showQR(t){
