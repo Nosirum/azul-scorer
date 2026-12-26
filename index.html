@@ -266,6 +266,7 @@ dialog::backdrop{background:#0c1d33b0}
   </div>
   <p id="live">Connecting…</p>
  </section>
+ <a class="btn main wide" id="back" href="#play" style="display:flex;justify-content:center;align-items:center;text-decoration:none">Back to my score</a>
 
  <section class="card">
   <h2>Game</h2>
@@ -293,7 +294,6 @@ dialog::backdrop{background:#0c1d33b0}
    </ul>
   </details>
  </section>
- <a class="btn main wide" id="back" href="#play" style="display:flex;justify-content:center;align-items:center;text-decoration:none;margin-bottom:24px">Back to my score</a>
 </main>
 
 <dialog id="dlg"><h2 id="dt"></h2><p class="hint" id="dm"></p><div id="dx"></div><div class="row"><button class="btn" id="dno" type="button">Cancel</button><button class="btn main" id="dyes" type="button">OK</button></div></dialog>
@@ -476,6 +476,7 @@ function render(){
  }else f.hidden=true;
  $('navlink').href='#setup';
  $('back').href=S.table?'#t-'+S.table:'#play';
+ $('back').textContent=S.rounds.length||S.ended||S.pending.length?'Back to my score':S.table?'Go to my board':'Score without a table';
  $('undoreset').hidden=!(S.prev&&!S.rounds.length);
  $('boncard').hidden=!!S.ended;$('resetwrap').hidden=!S.table&&$('undoreset').hidden;$('retirewrap').hidden=!(S.table&&S.host);
  save();share();renderTable();navVis();checkWinner();keepAwake();
@@ -1152,6 +1153,7 @@ $('retire').addEventListener('click',async()=>{
 // ---------- views (hash routes) ----------
 function route(){
  const h=location.hash;
+ if((!h||h==='#')&&!isGuest()){location.replace('#setup');return}   // the plain link opens the setup page; the QR code goes straight to the table
  const setup=h==='#setup'&&!isGuest();
  if(h==='#setup'&&!setup){location.replace('#play');return}
  $('vsetup').hidden=!setup;$('vplay').hidden=setup;
