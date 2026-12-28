@@ -160,6 +160,7 @@ dialog::backdrop{background:#0c1d33b0}
 @keyframes pop{0%{transform:scale(.3) rotate(-25deg);opacity:0}70%{transform:scale(1.15) rotate(6deg);opacity:1}100%{transform:none}}
 #banner{display:grid;gap:10px}#banner:empty{display:none}#banner,#play{scroll-margin-top:6px}
 .tag{white-space:nowrap}
+.trow{flex-wrap:nowrap}.trow .tin{flex:1}.trow .btn{flex:none;width:52px;min-height:48px;padding:0;font-size:22px;line-height:1}
 #wel .row,#dlg .row{margin-top:14px}
 .banner.warn{background:light-dark(#ffe2dd,#5a2420);color:var(--ink);border-color:var(--red)}
 .ftt{margin-top:14px;padding-top:10px;border-top:2px solid #ffffff40}
@@ -256,13 +257,13 @@ dialog::backdrop{background:#0c1d33b0}
 <main id="vsetup" hidden>
  <section class="card">
   <h2>The table</h2>
-  <p class="hint">Start a table, then let the others scan the code. They type their name and appear on everyone’s leaderboard.</p>
-  <div class="row"><input class="tin" id="tname" placeholder="Table name, e.g. friday" aria-label="Table name" maxlength="24" autocomplete="off"></div>
+  <p class="hint">Start a table, then let the others scan the code or share the link. They type their name and appear on everyone’s leaderboard.</p>
+  <div class="row trow"><input class="tin" id="tname" placeholder="Table name, e.g. friday" aria-label="Table name" maxlength="24" autocomplete="off" autocapitalize="none"><button class="btn" id="tnew" type="button" aria-label="Suggest another table name" title="Another random name">🎲</button></div>
   <div class="row" style="margin-top:10px"><button class="btn main" id="tjoin" type="button">Start or join table</button></div>
   <div id="qrbox" hidden>
    <div class="qr" id="qr"></div>
    <p class="lnk" id="qrl"></p>
-   <div class="row"><button class="btn" id="qrcopy" type="button">Copy link</button></div>
+   <div class="row"><button class="btn gold wide" id="share" type="button">Share link</button></div>
   </div>
   <p id="live">Connecting…</p>
  </section>
@@ -440,7 +441,7 @@ function render(){
  const pv=preview(),rd=S.rounds.length+1,b=bonus(S.wall),F=S.fr;
  if(document.activeElement!==$('name'))$('name').value=S.name;
  $('name').classList.toggle('long',S.name.length>13);
- if(document.activeElement!==$('tname'))$('tname').value=S.table;
+ if(document.activeElement!==$('tname'))$('tname').value=tdraft??(S.table||(tdraft=newName()));
  $('variant').checked=S.variant;
  $('variant').disabled=S.rounds.length>0||S.pending.length>0;$('varlock').hidden=!$('variant').disabled;
  const done=allDone();
@@ -617,6 +618,10 @@ $('name').addEventListener('input',e=>{S.name=e.target.value;e.target.classList.
 // Inside Claude the QR code opens the Claude page; anywhere else (e.g. GitHub Pages) it opens this page's own address
 const BASE=window.claude?'https://claude.ai/artifact/433Nn9XZQ1dcg9AM5HXro8':location.href.split('#')[0];
 let room=null,R=null,lastP='',peers=[],joining=null;
+// A random table name is filled in, so nobody has to think one up and two groups don't end up at the same table.
+let tdraft=null;   // the name in the box, until a table is started with it
+const NAMES=['blue white golden sunny lucky royal happy bright silver merry'.split(' '),'tile star mosaic palace piazza garden castle tower river lemon'.split(' ')];
+function newName(){const r=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;return `${NAMES[0][r(10)]}-${NAMES[1][r(10)]}-${1000+r(9000)}`}
 const slug=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,24);
 // Outside Claude (e.g. GitHub Pages) phones at a table connect directly with Trystero (github.com/dmotz/trystero):
 // public Nostr relays only introduce the phones; names and scores then travel peer to peer, end-to-end encrypted.
@@ -1072,7 +1077,7 @@ function showQR(t){
 }
 async function joinTable(t){
  if(S.table!==t||ROS.t!==t){peers=[];ONLINE=new Set()}
- S.table=t;save();$('tname').value=t;showQR(t);
+ S.table=t;tdraft=null;save();$('tname').value=t;showQR(t);
  const my=joining=Symbol();renderTable();
  $('live').textContent='Connecting to the table…';
  const slow=setTimeout(()=>{if(joining===my&&!R)$('live').textContent='Still connecting… Your own scoring works meanwhile.'},10000);
@@ -1118,9 +1123,16 @@ function startOrJoin(){
 }
 $('tjoin').addEventListener('click',startOrJoin);
 $('tname').addEventListener('keydown',e=>{if(e.key==='Enter')startOrJoin()});
-$('qrcopy').addEventListener('click',()=>{
- const u=$('qrl').textContent;
- navigator.clipboard.writeText(u).then(()=>toast('Link copied'),()=>toast('Press and hold the link to copy it'));
+$('tname').addEventListener('input',e=>{tdraft=e.target.value});
+$('tnew').addEventListener('click',()=>{$('tname').value=tdraft=newName()});
+// the phone's own share menu (WhatsApp, Messages, AirDrop…); where there isn't one, the link is copied
+$('share').addEventListener('click',async()=>{
+ const url=$('qrl').textContent;
+ if(navigator.share){
+  try{await navigator.share({title:'Azul Scorer',text:`Join my Azul table “${S.table}”`,url});return}
+  catch(e){if(e&&e.name==='AbortError')return}
+ }
+ try{await navigator.clipboard.writeText(url);toast('Link copied: paste it into a message')}catch(e){toast('Press and hold the link to copy it')}
 });
 
 // ---------- only the game master (who started the table on the setup page) sees setup; everyone else at a table only scores ----------
@@ -1205,7 +1217,7 @@ function start(d){
  if(!S.ended&&nextRedo()&&!S.pending.length&&!floorN())loadNext();
  render();route();
  if(!R&&!joining&&S.table&&S.name.trim()&&!/^#t-/.test(location.hash))joinTable(S.table);
- roomP.then(r=>{room=r;if(!r&&!R){$('live').textContent=NOROOM;if(S.table)$('lbmsg').textContent=NOROOM}else if(!S.table)$('live').textContent='Type a table name and tap Start or join table.';renderTable()});
+ roomP.then(r=>{room=r;if(!r&&!R){$('live').textContent=NOROOM;if(S.table)$('lbmsg').textContent=NOROOM}else if(!S.table)$('live').textContent='Tap Start or join table to get your QR code and link. Tap 🎲 for another name, or type your own.';renderTable()});
 }
 window.claude?.hot?.snapshot?.(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
