@@ -262,7 +262,7 @@ dialog::backdrop{background:#0c1d33b0}
   <h2>The table</h2>
   <p class="hint">Start a table, then let the others scan the code or share the link. They type their name and appear on everyone’s leaderboard.</p>
   <div class="row trow"><input class="tin" id="tname" placeholder="Table name, e.g. friday" aria-label="Table name" maxlength="24" autocomplete="off" autocapitalize="none"><button class="btn" id="tnew" type="button" aria-label="Suggest another table name" title="Another random name">🎲</button></div>
-  <div class="row" style="margin-top:10px"><button class="btn main" id="tjoin" type="button">Start or join table</button></div>
+  <div class="row" style="margin-top:10px"><button class="btn main" id="tjoin" type="button">Start table</button></div>
   <label class="tog" style="margin-top:8px"><input type="checkbox" id="watch"> <span>I’m not playing, just hosting<small class="hint" id="watchlock" hidden style="display:block;margin:0">You can change this when a new game starts</small></span></label>
   <div id="qrbox" hidden>
    <div class="qr" id="qr"></div>
@@ -486,7 +486,8 @@ function render(){
  }else f.hidden=true;
  $('navlink').href='#setup';
  $('back').href=S.table?'#t-'+S.table:'#play';
- $('back').hidden=S.watch&&!S.table;$('back').textContent=S.watch?'Go to the leaderboard':S.rounds.length||S.ended||S.pending.length?'Back to my score':S.table?'Go to my board':'Score without a table';
+ const mine=S.rounds.length||S.ended||S.pending.length;
+ $('back').style.display=S.table||(mine&&!S.watch)?'flex':'none';$('back').textContent=S.watch?'Go to the leaderboard':mine?'Back to my score':'Go to my board';
  $('undoreset').hidden=!(S.prev&&!S.rounds.length&&!(S.watch&&underway()));
  $('boncard').hidden=!!S.ended;$('resetwrap').hidden=!S.table&&$('undoreset').hidden;$('retirewrap').hidden=!(S.table&&S.host);
  save();share();renderTable();navVis();checkWinner();keepAwake();
@@ -638,7 +639,7 @@ let room=null,R=null,lastP='',peers=[],joining=null;
 let tdraft=null;   // the name in the box, until a table is started with it
 const NAMES=['blue white golden sunny lucky royal happy bright silver merry'.split(' '),'tile star mosaic palace piazza garden castle tower river lemon'.split(' ')];
 function newName(){const r=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;return `${NAMES[0][r(10)]}-${NAMES[1][r(10)]}-${1000+r(9000)}`}
-const HOWTO='Tap Start or join table to get your QR code and link. Tap 🎲 for another name, or type your own.';
+const HOWTO='Tap Start table to get your QR code and link. Tap 🎲 for another name, or type your own.';
 const slug=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,24);
 // Outside Claude (e.g. GitHub Pages) phones at a table connect directly with Trystero (github.com/dmotz/trystero):
 // public Nostr relays only introduce the phones; names and scores then travel peer to peer, end-to-end encrypted.
@@ -1096,6 +1097,7 @@ for(const [ev,key] of [['click'],['keydown','Enter']])$('lb').addEventListener(e
 // a guest who sees nobody at all, not even the game master
 const lostHost=()=>isGuest()&&!!R&&!ONLINE.size&&!gmPeer();
 function renderTable(){
+ joinLabel();
  applyGM();if(syncGame()){queueRender();return}renderTotals();if($('win').open&&allDone())showResults(false);renderReport();
  // players in my game are ranked; anyone on another game is listed after them
  const m=me(),list=[...(S.watch?[]:[{me:true,on:true,n:S.name,s:m.s,b:m.b,rd:m.rd,h:m.h,f:m.f,same:true}]),...others().filter(p=>p.on||p.g<=S.g).map(p=>p.on||p.g===S.g?{...p,same:p.g===S.g}:{...p,s:0,rd:0,h:0,f:false,same:true,behind:true})];
@@ -1139,12 +1141,12 @@ async function joinTable(t){
   if(R){const old=R;R=null;await within(old.leave(),4000).catch(()=>{})}
   joinedAt=Date.now();const r=await within(room.join('t-'+t),20000);if(joining!==my){r.leave().catch(()=>{});return}
   R=r;peers=[];lastP='';joining=null;
-  R.onPeers(ch=>{peers=ch.peers;activeAt=Date.now();updateRoster();queueRender()},()=>{R=null;peers=[];ONLINE=new Set();$('live').textContent='Lost the table connection. Tap Start or join table to reconnect.';queueRender()});
+  R.onPeers(ch=>{peers=ch.peers;activeAt=Date.now();updateRoster();queueRender()},()=>{R=null;peers=[];ONLINE=new Set();$('live').textContent='Lost the table connection. Tap Reconnect to try again.';queueRender()});
   share();renderTable();
  }catch(e){R=null;joining=null;$('live').textContent='Couldn’t join the table just now. Try again in a moment.';renderTable()}
 }
 function welcome(t,guest){
- $('welt').textContent=`Join table “${t}”`;
+ $('welt').textContent=`${guest?'Join':'Start'} table “${t}”`;$('welf').querySelector('[type=submit]').textContent=guest?'Join':'Start';
  $('wel').dataset.g=guest?'1':'';
  $('weln').value=S.name;
  $('welnewl').hidden=!(S.rounds.length>0);$('welnew').checked=(S.table!==t)||!!S.ended;
@@ -1160,7 +1162,10 @@ $('welf').addEventListener('submit',e=>{
  const t=$('wel').dataset.t;S.table=t;S.host=!$('wel').dataset.g;if(S.host){S.hs=Date.now();S.g=1}S.watch=false;render();if(!S.host&&location.hash!=='#t-'+t)location.hash='t-'+t;joinTable(t);
  toast(`Welcome, ${S.name}!`);
 });
-$('welno').addEventListener('click',()=>$('wel').close());
+// not joining after all: back to where they were, or to the setup page
+function noJoin(){if(!$('wel').dataset.g)return;location.hash=S.table?'t-'+S.table:S.rounds.length||S.ended?'play':'setup'}
+$('welno').addEventListener('click',()=>{$('wel').close();noJoin()});
+$('wel').addEventListener('cancel',noJoin);
 function startOrJoin(){
  const t=slug($('tname').value);
  if(!t){toast('Type a table name first');$('tname').focus();return}
@@ -1174,10 +1179,15 @@ function startOrJoin(){
  if(!S.host||!S.table)S.hs=Date.now();
  S.host=true;save();joinTable(t);render();
 }
+function joinLabel(){
+ const same=!!S.table&&slug($('tname').value)===S.table;
+ $('tjoin').textContent=!S.table?'Start table':same?'Reconnect':'Move everyone to this table';
+ $('tjoin').parentElement.hidden=same&&(!!R||!!joining);
+}
 $('tjoin').addEventListener('click',startOrJoin);
 $('tname').addEventListener('keydown',e=>{if(e.key==='Enter')startOrJoin()});
-$('tname').addEventListener('input',e=>{tdraft=e.target.value});
-$('tnew').addEventListener('click',()=>{$('tname').value=tdraft=newName()});
+$('tname').addEventListener('input',e=>{tdraft=e.target.value;joinLabel()});
+$('tnew').addEventListener('click',()=>{$('tname').value=tdraft=newName();joinLabel()});
 // the phone's own share menu (WhatsApp, Messages, AirDrop…); where there isn't one, the link is copied
 $('share').addEventListener('click',async()=>{
  const url=$('qrl').textContent;
@@ -1190,7 +1200,7 @@ $('share').addEventListener('click',async()=>{
 
 // ---------- only the game master (who started the table on the setup page) sees setup; everyone else at a table only scores ----------
 const isGuest=()=>!!(S.table&&!S.host);
-function navVis(){$('navlink').parentElement.hidden=location.hash==='#setup'||isGuest();$('gleave').hidden=!S.table||location.hash==='#setup';$('hleave').hidden=!S.table}
+function navVis(){$('navlink').parentElement.hidden=location.hash==='#setup'||isGuest();joinLabel();$('gleave').hidden=!S.table||location.hash==='#setup';$('hleave').hidden=!S.table}
 // Leaving: the others start a new game (unless this phone was only hosting). A game master hands the table
 // to the first connected player, so the others are never left without one.
 async function leaveTable(){
@@ -1199,9 +1209,9 @@ async function leaveTable(){
   +(next?` ${next.n} becomes the game master.`:S.host&&others().length?' Nobody else is connected right now, so the table will have no game master.':'');
  if(!await ask('Leave this table?',msg,'Leave'))return;
  heir=next?next.id:'';leaving=1;share();if(R)await new Promise(r=>setTimeout(r,900));leaving=0;heir='';
- const old=R,was=S.host;R=null;peers=[];ONLINE=new Set();joining=null;if(old)old.leave().catch(()=>{});
+ const old=R;R=null;peers=[];ONLINE=new Set();joining=null;if(old)old.leave().catch(()=>{});
  S.table='';S.host=S.watch=false;S.prev=null;if(S.ended&&!S.rounds.length)S.ended=null;tdraft=null;save();$('qrbox').hidden=true;$('live').textContent=HOWTO;
- if(was)location.hash='setup';else if(location.hash!=='#play')location.hash='play';
+ location.hash='setup';
  render();scrollTo(0,0);toast('You left the table');
 }
 $('gleave').addEventListener('click',leaveTable);$('hleave').addEventListener('click',leaveTable);
