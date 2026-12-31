@@ -184,6 +184,7 @@ dialog::backdrop{background:#0c1d33b0}
 @media(prefers-reduced-motion:reduce){.trophy{animation:none}}
 .pick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
 .pick .cell:disabled{opacity:.15}
+.yn{display:grid;gap:10px;margin:12px 0}
 .foot{height:8px}
 .setnav{margin:4px 0 0}
 .setnav .btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
@@ -470,8 +471,7 @@ function render(){
  // banner: someone started a new game, or the final round is known
  let ban='';
  if(!S.ended&&F)ban=`<div class="banner"><span>${S.hold?`Game reopened. Fix any round with Undo; the game ends again when you score round ${F}.`:`${esc(listNames(S.frBy.map((k,i)=>k==='#me'?(i?'you':'You'):k)))} completed a row, so round ${F} is the final round.${rd===F?' Bonuses are added once everyone has scored it.':''}`}</span></div>`;
- const mi=markerIssues();
- if(mi.length)ban+=`<div class="banner warn"><span>${esc(mi.join(' '))} To fix it, that player taps Undo back to the round, corrects it and scores it again.</span></div>`;
+ ban+=markerBanner();
  $('banner').innerHTML=ban;
  $('bon').innerHTML=`<div><b>${b.rows}</b><span>rows ×2</span></div><div><b>${b.cols}</b><span>columns ×7</span></div><div><b>${b.colours}</b><span>colours ×10</span></div>`;
  $('chips').innerHTML=COLS.map(k=>`<span class="chip ${b.cnt[k]===5?'ok':''}"><i class="T-${k}"></i>${b.cnt[k]}/5</span>`).join('')+`<span class="chip" style="padding-left:9px">Bonus +${b.pts}</span>`;
@@ -723,7 +723,9 @@ function updateRoster(){
  if(ROS.t!==S.table)ROS={t:S.table,p:{}};
  oneHost();
  const on=new Set(),now=Date.now(),fresh=[],gone=[];let heired='';
- if(S.table)for(const p of peers){
+ // the link can be open twice on one phone: its newest news (u) counts, so it's read last
+ const at=p=>num(p&&p.presence&&p.presence.u);
+ if(S.table)for(const p of [...peers].sort((a,b)=>at(a)-at(b))){
   if(!(p&&p.kind==='viewer'&&!p.sameTab&&!p.isMe&&p.presence&&typeof p.presence.n==='string'))continue;
   if(typeof p.presence.t==='string'&&p.presence.t!==S.table)continue;   // still on the previous table
   const c=cleanP(p.presence);if(c.id===PID)continue;
@@ -889,17 +891,44 @@ function closeWin(){if($('win').open)$('win').close()}
 // First player tile: from round 2, exactly one player in the game should mark it each round.
 // Checked for every round that all of us have scored.
 const hasMk=(p,r)=>!!((p.mk>>>r)&1);
-function markerIssues(){
- const tg=tableGame().filter(p=>p.mk!==undefined);if(tg.length<2)return [];
- const upTo=Math.min(...tg.map(p=>p.rd)),none=[],out=[];
- for(let r=2;r<=upTo;r++){
-  const h=tg.filter(p=>hasMk(p,r));
-  if(!h.length)none.push(r);
-  else if(h.length>1)out.push(`${listNames(h.map(p=>p.me?'You':p.n))} ${h.length===2?'both':'all'} marked the first player tile in round ${r}, but only one player can take it.`);
- }
- if(none.length)out.unshift(`Nobody marked the first player tile in round${none.length>1?'s':''} ${listNames(none)}.`);
- return out;
+function markerRounds(){   // the rounds where nobody, or more than one player, marked it
+ const tg=tableGame().filter(p=>p.mk!==undefined),none=[],many=[];if(tg.length<2)return {none,many};
+ const upTo=Math.min(...tg.map(p=>p.rd));
+ for(let r=2;r<=upTo;r++){const h=tg.filter(p=>hasMk(p,r));if(!h.length)none.push(r);else if(h.length>1)many.push({r,h})}
+ return {none,many};
 }
+function markerIssues(){
+ const {none,many}=markerRounds();
+ return [...(none.length?[`Nobody marked the first player tile in round${none.length>1?'s':''} ${listNames(none)}.`]:[]),
+  ...many.map(({r,h})=>`${listNames(h.map(p=>p.me?'You':p.n))} ${h.length===2?'both':'all'} marked the first player tile in round ${r}, but only one player can take it.`)];
+}
+// the warning, with a button for each round this player can put right
+function markerBanner(){
+ const mi=markerIssues();if(!mi.length)return '';
+ const {none,many}=markerRounds(),mine=S.watch?[]:many.filter(x=>x.h.some(p=>p.me)).map(x=>x.r);
+ const btn=(r,on)=>`<button class="btn wide" type="button" data-mk="${r}" data-on="${on?1:''}">${on?`I had it in round ${r}`:`I didn’t have it in round ${r}`}</button>`;
+ const how=S.watch||(!none.length&&!mine.length)?'It can be put right on the phone of the player concerned.':none.length?'If you had it, tap the button below. No need to undo.':'If it wasn’t you, tap the button below. No need to undo.';
+ return `<div class="banner warn"><span>${esc(mi.join(' '))} ${how}</span>${(S.watch?[]:none).map(r=>btn(r,1)).join('')}${mine.map(r=>btn(r,0)).join('')}</div>`;
+}
+// Put the first player tile on, or take it off, a round that has already been scored: only the floor
+// line of that round changes, and every score after it is worked out again.
+function markRound(r,on,entered){
+ const x=S.rounds[r-1];if(!x||x.marker===on)return;
+ remember(x);x.marker=on;if(on&&entered)x.floor=Math.max(0,x.floor-1);
+ let sc=0;for(const y of S.rounds){y.before=sc;y.pen=floorPen(Math.min(7,y.floor+(y.marker?1:0)));sc=y.after=Math.max(0,sc+y.gain-y.pen)}
+ S.score=sc;if(S.ended){S.ended.total+=sc-S.ended.base;S.ended.base=sc}
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-mk]');if(!b)return;
+ const r=+b.dataset.mk,on=!!b.dataset.on,x=S.rounds[r-1],g=S.g;if(!x)return;
+ let entered=false;
+ if(on&&x.floor){   // perhaps it was tapped in as an ordinary tile
+  const a=await ask(`First player tile in round ${r}`,`You have ${x.floor} floor tile${x.floor===1?'':'s'} in round ${r}. Is the first player tile already one of them?`,null,`<div class="yn"><button class="btn main" type="button" data-col="in">Yes, already counted</button><button class="btn main" type="button" data-col="add">No, add it</button></div>`);
+  if(!a)return;entered=a==='in';
+ }else if(!await ask(on?`You had it in round ${r}?`:`Take it off round ${r}?`,on?`This adds the first player tile to your floor line in round ${r} and works out your score again.`:`This takes the first player tile off your floor line in round ${r} and works out your score again.`,on?'Yes, I had it':'Take it off'))return;
+ if(S.g!==g||S.rounds[r-1]!==x){toast('The game changed in the meantime. Please check the warning again');return}
+ markRound(r,on,entered);render();toast(`Round ${r} corrected: ${S.ended?S.ended.total:S.score} points`);
+});
 // line under my final score: who we're waiting for, or who won
 function finalWho(){
  const tg=finished(),w=waiting();if(tg.length<2)return w.length?`<p class="hint">Without ${esc(listNames(w.map(p=>p.n)))}, who didn’t finish.</p>`:'';
@@ -946,7 +975,7 @@ function fanfare(){
  }catch(e){}
 }
 function share(){
- if(!R)return;const p=me(),j=JSON.stringify(p);if(j===lastP)return;lastP=j;
+ if(!R)return;const p=me(),j=JSON.stringify(p);if(j===lastP)return;lastP=j;p.u=Date.now();
  R.presence(p).catch(()=>{});
 }
 // Table totals: my finished games at this table, kept across new games until the game master
@@ -1276,7 +1305,7 @@ $('reconn').addEventListener('click',()=>{if(joining)return;lostWait=20000;toast
 // The same table open in two tabs (the QR code scanned twice): both follow whichever was used last.
 addEventListener('storage',e=>{
  if(e.key!==KEY||!e.newValue)return;
- try{const j=JSON.parse(e.newValue);if(j&&j.wall){S=Object.assign(blank(),j);if(!document.hidden)queueRender()}}catch(x){}
+ try{const j=JSON.parse(e.newValue);if(j&&j.wall){S=Object.assign(blank(),j);if(!document.hidden)queueRender();else share()}}catch(x){}
 });
 
 function start(d){
