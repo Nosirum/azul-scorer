@@ -164,6 +164,7 @@ dialog::backdrop{background:#0c1d33b0}
 .tag{white-space:nowrap}
 .trow{flex-wrap:nowrap}.trow .tin{flex:1}.trow .btn{flex:none;width:52px;min-height:48px;padding:0;font-size:22px;line-height:1}
 #wel .row,#dlg .row{margin-top:14px}
+.banner.fixing{background:light-dark(#e3f1f6,#17384d);color:var(--ink);border-color:var(--turq)}
 .banner.warn{background:light-dark(#ffe2dd,#5a2420);color:var(--ink);border-color:var(--red)}
 .ftt{margin-top:14px;padding-top:10px;border-top:2px solid #ffffff40}
 .ftt h3{margin:0;font:700 17px Merriweather,serif;color:var(--gold)}
@@ -462,15 +463,20 @@ function render(){
  $('undo').hidden=!S.rounds.length||!!S.ended;   // once the game is over, the final card has the button
  $('floor').hidden=$('fpt').hidden=!!S.ended;
  $('undo').textContent=`↩ Undo round ${S.rounds.length}`;
- const nx=redoReady();$('redo').hidden=!nx;if(nx)$('redo').textContent=`↪ Redo round ${nx.n}`;
+ const nx=redoReady();$('redo').hidden=!nx;if(nx){const k=laterRounds();$('redo').textContent=k.length>1?`↪ Redo ${k[0]} to ${k[k.length-1]}`:`↪ Redo round ${nx.n}`}
  // sticky bar
  $('go').hidden=!!S.ended;
  $('bsmall').textContent=S.ended?(done?'Game over':'Final round scored'):(F&&rd===F?'Final round':`Round ${rd}`)+(floorN()?` · floor ${floorN()}`:'');
  $('bcalc').innerHTML=S.ended?(done?'Bonuses included':'Waiting…'):`<span class="g">+${pv.gain}</span> <span class="n">−${pv.pen}</span> → ${pv.after}`;
- $('go').textContent=F&&rd===F?'Score final round':'Score round';
+ $('go').textContent=!S.ended&&nextRedo()?`Save round ${rd}`:F&&rd===F?'Score final round':'Score round';
  // banner: someone started a new game, or the final round is known
  let ban='';
  if(!S.ended&&F)ban=`<div class="banner"><span>${S.hold?`Game reopened. Fix any round with Undo; the game ends again when you score round ${F}.`:`${esc(listNames(S.frBy.map((k,i)=>k==='#me'?(i?'you':'You'):k)))} completed a row, so round ${F} is the final round.${rd===F?' Bonuses are added once everyone has scored it.':''}`}</span></div>`;
+ const fixing=!S.ended&&nextRedo();
+ if(fixing){
+  const k=laterRounds().slice(1),off=misfits(fixing).length,n=fixing.n;
+  ban+=`<div class="banner fixing"><span>${off?`Round ${n}: ${off===1?'a tile no longer fits':`${off} tiles no longer fit`} after your correction and ${off===1?'was':'were'} left off. Check round ${n} against your board, then save it.`:`You’re correcting round ${n}. Tap Save round ${n} when it matches your board.`}${k.length?` Round${k.length>1?'s':''} ${listNames(k)} then go${k.length>1?'':'es'} back by ${k.length>1?'themselves':'itself'}.`:''}</span></div>`;
+ }
  ban+=markerBanner();
  $('banner').innerHTML=ban;
  $('bon').innerHTML=`<div><b>${b.rows}</b><span>rows ×2</span></div><div><b>${b.cols}</b><span>columns ×7</span></div><div><b>${b.colours}</b><span>colours ×10</span></div>`;
@@ -542,22 +548,35 @@ $('go').addEventListener('click',async()=>{
  commitRound();
 });
 // score the pending tiles and floor as the next round
-function commitRound(){
+function addRound(){
  const pv=preview(),before=S.score;
  pv.tiles.forEach(t=>S.wall[t.r][t.c]={c:t.col,rd:S.rounds.length+1});
  S.rounds.push({n:S.rounds.length+1,tiles:pv.tiles.map(t=>({r:t.r,c:t.c,col:t.col,pts:t.pts})),gain:pv.gain,floor:S.floor,marker:S.marker,pen:pv.pen,before,after:pv.after});
- S.score=pv.after;S.pending=[];S.floor=0;S.marker=false;S.hold=false;loadNext();
- const d=pv.after-before;toast(`Round ${S.rounds.length}: ${d>=0?'+':''}${d} → ${S.score}`);
+ S.score=pv.after;S.pending=[];S.floor=0;S.marker=false;S.hold=false;return pv.after-before;
+}
+function commitRound(){
+ const n=S.rounds.length+1,d=addRound(),back=putBack(),names=back.length?` Round${back.length>1?'s':''} ${listNames(back)} put back.`:'';
+ toast(names?`Round ${n} saved.${names} ${S.score} points`:`Round ${n}: ${d>=0?'+':''}${d} → ${S.score}`);
  render();if(S.ended)scrollTo({top:0,behavior:'smooth'});else showBoard();
  const tt=$('total');tt.classList.remove('bump');void tt.offsetWidth;tt.classList.add('bump');
 }
-// Undone rounds are kept (newest undo on top), so a player who undoes several rounds to fix an early
-// one can put the later rounds back exactly as they were.
+// Undone rounds are kept (newest undo on top). Once the round being corrected is saved, the rounds after
+// it go back by themselves and are scored again on the corrected wall. Only a round with a tile that no
+// longer fits stops there, on the board, for the player to check.
 function nextRedo(){const r=S.redo||[],x=r[r.length-1];return x&&x.n===S.rounds.length+1?x:null}
+const laterRounds=()=>{const a=[];for(let i=(S.redo||[]).length-1,n=S.rounds.length+1;i>=0&&S.redo[i].n===n;i--,n++)a.push(n);return a};
+const misfits=x=>x.tiles.filter(t=>!fits(t));
+function putBack(cutOnly){
+ const back=[];let x;
+ while((x=nextRedo())&&!misfits(x).length&&(!cutOnly||x.cut)){
+  S.redo.pop();S.pending=x.tiles.map(t=>({r:t.r,c:t.c,col:t.col}));S.floor=x.floor;S.marker=!!x.marker;
+  addRound();back.push(x.n);
+ }
+ loadNext();return back;
+}
 $('redo').addEventListener('click',()=>{
  const x=redoReady();if(!x)return;
- S.redo.pop();
- commitRound();toast(`Round ${x.n} put back: ${S.score} points`);
+ S.redo.pop();commitRound();
 });
 // Works after the game has ended too, so a mistake in the final round can still be fixed: the game
 // reopens, and ends again (bonuses added) once that round is scored.
@@ -610,12 +629,13 @@ document.addEventListener('click',e=>{
 });
 $('end').addEventListener('click',async()=>{
  if(S.ended){reopen();return}
+ if(nextRedo()){toast(`Save round ${nextRedo().n} first`);return}
  if(S.pending.length||floorN()){toast('Score the current round first');return}
  if(!await ask('End the game?',`Has everyone scored the last round? This adds your bonuses (+${bonus(S.wall).pts}) and locks your wall. You can reopen it if you need to.`,'End game'))return;
  endGame(false);render();location.hash=S.table?'t-'+S.table:'play';
 });
 async function startNewGame(){
- if((S.ended||S.rounds.length||S.pending.length||(S.watch&&underway()))&&!await ask('Start a new game?',S.table?`Starts a new game for everyone at the table. Finished games stay in the table totals${S.ended?'':'; this one isn’t finished, so it won’t count'}.`:'Clears your wall and score.','New game'))return;
+ if((S.ended||S.rounds.length||S.pending.length||(S.watch&&underway()))&&!await ask('Start a new game?',S.table?`Starts a new game for everyone at the table. Finished games stay in the table totals${S.ended?(allDone()||!waiting().length?'':`, but ${listNames(waiting().map(p=>p.n))} ${waiting().length>1?'haven’t':'hasn’t'} finished this one, so it won’t count for them`):'; this one isn’t finished, so it won’t count'}.`:'Clears your wall and score.','New game'))return;
  newGame();render();scrollTo({top:0,behavior:'smooth'});toast(S.table?'New game for everyone at the table':'New game started');
 }
 $('new').addEventListener('click',startNewGame);
@@ -843,12 +863,13 @@ function syncEnd(){
   return;
  }
  if(S.ended){
-  if(S.ended.auto&&(!F||done<F)){S.ended=null;S.ann='';S.annN=0;closeWin();loadNext();toast('The game is back on: the final round was undone')}
-  return;
+  if(S.ended.auto&&(!F||done<F)){S.ended=null;S.ann='';S.annN=0;closeWin();if(putBack(true).length)queueRender();toast('The game is back on: the final round was undone')}
+  if(!(S.ended&&S.ended.auto&&F&&done>F))return;
+  S.ended=null;S.ann='';S.annN=0;closeWin();   // a correction made an earlier round the final one
  }
  if(!F||done<F||S.hold)return;
  const extra=done-F;
- while(S.rounds.length>F){const x=S.rounds.pop();(S.redo=S.redo||[]).push(x);S.wall.forEach(row=>row.forEach((t,i)=>{if(t&&t.rd===x.n)row[i]=null}));S.score=x.before}
+ while(S.rounds.length>F){const x=S.rounds.pop();x.cut=true;(S.redo=S.redo||[]).push(x);S.wall.forEach(row=>row.forEach((t,i)=>{if(t&&t.rd===x.n)row[i]=null}));S.score=x.before}
  endGame(true);
  toast(extra?`The game ended after round ${F}, so your later round${extra>1?'s were':' was'} removed`:allDone()?`Game over! Bonus +${S.ended.total-S.ended.base}`:'Final round scored: final scores appear once everyone has scored');
 }
